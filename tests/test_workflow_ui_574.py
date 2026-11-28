@@ -97,6 +97,8 @@ def test_selected_overlay_preview_is_deferred_and_composites_alpha():
     assert first.nbytes + second.nbytes + 2 * 8 <= 144
     scene.sprotile_overlay_scan_image = atlas
     scene.sprotile_overlay_scan_grid = (33, 17, 16)
+    scene.sprotile_overlay_scan_alpha = atlas.alpha_mode
+    scene.sprotile_overlay_scan_space = atlas.colorspace_settings.name
     scene.sprotile_overlay_cells.clear()
     for col in range(2):
         item = scene.sprotile_overlay_cells.add()
@@ -118,6 +120,14 @@ def test_selected_overlay_preview_is_deferred_and_composites_alpha():
     timers.register.assert_called_once_with(addon.process_clipboard_previews, first_interval=.05)
     assert list(addon._clipboard_preview_pending) == [key]
     first_signature = addon._clipboard_preview_pending[key]
+    for fake_scene in range(-31, 0):
+        addon._clipboard_preview_pending[(fake_scene, slot)] = first_signature
+    before = dict(addon._clipboard_preview_pending)
+    with patch.object(presets, 'bpy', SimpleNamespace(app=SimpleNamespace(background=False, timers=Mock()))):
+        addon.clipboard_preview_icon(scene, slot)
+    assert addon._clipboard_preview_pending == before
+    addon._clipboard_preview_pending.clear()
+    addon._clipboard_preview_pending[key] = first_signature
     scene.sprotile_overlay_index = 1
     _, second_signature = addon.clipboard_preview_source(scene, slot)
     assert second_signature != first_signature

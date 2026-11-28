@@ -44,7 +44,8 @@ If the picker grid cuts through your own artwork, set **Map Tiles > Tile Size** 
 | Click | Select a tile |
 | Ctrl-click or double-click | Map it immediately using **Picker Click and 4 Key** |
 | **4** over the viewport | Map the current tile using the same setting |
-| Wheel, middle or right drag | Zoom around the pointer, or pan by dragging |
+| Mouse wheel | Zoom around the pointer |
+| Middle-drag or right-drag over the atlas | Pan |
 | **Home** or **Fit Atlas** | Fit the atlas in the picker |
 | **Focus Tile** | Centre and enlarge the current tile |
 | **R** / **Shift+R**, **X**, **Y** | Turn the next tile or flip it horizontally or vertically |
@@ -90,7 +91,7 @@ Under **Patch Fit**, choose how the projected outline fills the tile. If adjacen
 
 For a single cutout that fills a PNG, choose **Open PNG as B**. **Soften B** generates a soft edge from a captured tile. For artwork with a pure black background, the PNG file selector also offers **Pure black key**.
 
-Click **Rescan Overlay Cells** after editing or reloading the sheet. Your selected coordinates stay selected if the cell still matches the filter. A qualifying cell has at least one pixel below 50% alpha and one at or above 50%. Incomplete cells along the right and bottom edges are skipped. On large images, rescanning restores previews after reopening a file. Pack external images into the Blender file or keep their paths available when moving the project.
+Scan again after editing or reloading the sheet. Changing **Alpha Mode** or **Color Space** also requires a fresh scan before **Use as B** becomes available. Saved scans from earlier releases need one rescan. Previously placed blends keep their captured tiles. Your selected coordinates stay selected if the cell still matches the filter. If the scan is empty, check **Alpha Mode** first. **None** tells Blender to ignore transparency. A 1 px grid cell cannot contain both a clear and a solid pixel. A qualifying cell has at least one pixel below 50% alpha and one at or above 50%. Incomplete cells along the right and bottom edges are skipped. On large images, rescanning restores previews after reopening a file. Pack external images into the Blender file or keep their paths available when moving the project.
 
 ## Export blends to Unreal
 

@@ -43,9 +43,23 @@ class SprotileOverlayCell(bpy.types.PropertyGroup):
     color: FloatVectorProperty(size=3, subtype='COLOR', min=0., max=1., default=(0., 0., 0.))
 
 
-def scan_matches(scene, image):
+def same_scan_grid(scene, image):
     return (image is not None and scene.sprotile_overlay_scan_image == image and
             tuple(scene.sprotile_overlay_scan_grid) == (*image.size, browser_cell_size(scene)))
+
+
+def scan_matches(scene, image):
+    return (same_scan_grid(scene, image)
+            and scene.sprotile_overlay_scan_alpha == image.alpha_mode
+            and scene.sprotile_overlay_scan_space == image.colorspace_settings.name)
+
+
+def empty_scan_hint(image, cell):
+    if image.alpha_mode == 'NONE':
+        return 'Alpha Mode is None. Enable alpha on the image, then scan again.'
+    if cell == 1:
+        return 'A 1 px cell contains only one pixel. Increase the cell size and scan again.'
+    return 'No complete cell crosses 50% alpha. Check the cell size and the image transparency.'
 
 
 def matches_kind(item, kind):
@@ -110,7 +124,7 @@ class MESH_OT_sprotile_scan_overlay_cells(bpy.types.Operator):
         except (RuntimeError, MemoryError, ValueError, OSError) as error:
             self.report({'WARNING'}, str(error))
             return {'CANCELLED'}
-        previous = selected_overlay_cell(scene) if scan_matches(scene, image) else None
+        previous = selected_overlay_cell(scene) if same_scan_grid(scene, image) else None
         coordinates = (previous.col, previous.row) if previous is not None else None
         selected_index = 0
         scene.sprotile_overlay_cells.clear()
@@ -121,10 +135,12 @@ class MESH_OT_sprotile_scan_overlay_cells(bpy.types.Operator):
                 selected_index = index
         scene.sprotile_overlay_scan_image = image
         scene.sprotile_overlay_scan_grid = (*image.size, cell_size)
+        scene.sprotile_overlay_scan_alpha = image.alpha_mode
+        scene.sprotile_overlay_scan_space = image.colorspace_settings.name
         scene.sprotile_overlay_index = selected_index
         select_visible_cell(scene, context)
         invalidate_clipboard_slot(scene, 'overlay_cell')
-        self.report({'INFO'}, f'{len(cells)} overlay cell(s) in {image.name}')
+        self.report({'INFO'}, f'{len(cells)} overlay cell(s) in {image.name}' if cells else empty_scan_hint(image, cell_size))
         return {'FINISHED'}
 
 
@@ -138,7 +154,7 @@ class MESH_OT_sprotile_use_overlay_cell(bpy.types.Operator):
         scene = context.scene
         image = browser_image(context)
         if not scan_matches(scene, image):
-            self.report({'WARNING'}, 'Scan the current image and cell size first')
+            self.report({'WARNING'}, 'Scan again with the current image settings and cell size')
             return {'CANCELLED'}
         item = selected_overlay_cell(scene)
         if item is None:
@@ -209,10 +225,11 @@ class VIEW3D_PT_sprotile_overlay_browser(bpy.types.Panel):
         if image.size[0] * image.size[1] >= 2048**2 and supports_byte_scan(image):
             layout.operator('mesh.sprotile_scan_overlay_cells', text='Scan with Less Memory').low_memory = True
         if not current:
-            draw_hint(layout, 'Scan this image to list its overlay cells.')
+            draw_hint(layout, 'Rescan to use the current image settings.' if same_scan_grid(scene, image)
+                      else 'Scan this image to list its overlay cells.')
             return
         if not len(scene.sprotile_overlay_cells):
-            draw_hint(layout, 'No overlay cells found. Check the cell size and that a complete cell contains both transparent and visible pixels.')
+            draw_hint(layout, empty_scan_hint(image, browser_cell_size(scene)))
             if scene.sprotile_overlay_source == 'SHEET':
                 draw_hint(layout, 'For a black background, use Open Sheet with Pure black key.')
             return
@@ -249,6 +266,8 @@ def register_overlay_properties():
         name='Sheet Cell Size', description='Side of one square cell on this sheet, in pixels',
         default=64, min=1, soft_max=1024)
     bpy.types.Scene.sprotile_overlay_scan_image = PointerProperty(type=bpy.types.Image)
+    bpy.types.Scene.sprotile_overlay_scan_alpha = StringProperty()
+    bpy.types.Scene.sprotile_overlay_scan_space = StringProperty()
     bpy.types.Scene.sprotile_overlay_scan_grid = IntVectorProperty(size=3)
     bpy.types.Scene.sprotile_overlay_kind = EnumProperty(
         name='Overlay Kind', items=KIND_FILTER_ITEMS, default='ALL', update=select_visible_cell,

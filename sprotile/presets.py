@@ -186,7 +186,7 @@ def clipboard_preview_source(scene,slot):
         image=tile['image']
         show_alpha = slot == 'b' and scene.sprotile_blend_defaults.edge_style == 'OVERLAY'
     return tile,(image.session_uid,tile['atlas_width'],tile['atlas_height'],tuple(tile['sample_uv']),image.is_dirty,
-                 image.alpha_mode,show_alpha)
+                 image.alpha_mode,image.colorspace_settings.name,show_alpha)
 
 
 def clipboard_pixel_sampler(tile, show_alpha):
@@ -226,11 +226,11 @@ def process_clipboard_previews():
                             rgb = tuple(gray+(v-gray)*rgb[3] for v in rgb[:3])
                         pixels.extend((*rgb,1.))
                 payload = encode_preview_pixels(pixels)
-                if len(_clipboard_previews)>=32:_clipboard_previews.pop(next(iter(_clipboard_previews)))
+                if key not in _clipboard_previews and len(_clipboard_previews)>=32:_clipboard_previews.pop(next(iter(_clipboard_previews)))
                 _clipboard_previews[key]=(signature,payload)
         except (ValueError,RuntimeError,ReferenceError):
             # Remember a failed preview until its input changes; don't retry every redraw.
-            if len(_clipboard_previews)>=32:_clipboard_previews.pop(next(iter(_clipboard_previews)))
+            if key not in _clipboard_previews and len(_clipboard_previews)>=32:_clipboard_previews.pop(next(iter(_clipboard_previews)))
             _clipboard_previews[key]=(signature,'')
     tag_redraw_view3d()
     return .01 if _clipboard_preview_pending else None
@@ -243,7 +243,7 @@ def clipboard_preview_icon(scene,slot):
     key=(scene.session_uid,slot);cached=_clipboard_previews.get(key)
     if cached is not None and cached[0]==signature:
         return stored_preview_icon('clipboard:'+str(key)+':'+str(hash(cached[1])),cached[1])
-    if len(_clipboard_preview_pending)>=32:_clipboard_preview_pending.pop(next(iter(_clipboard_preview_pending)))
+    if key not in _clipboard_preview_pending and len(_clipboard_preview_pending)>=32:_clipboard_preview_pending.pop(next(iter(_clipboard_preview_pending)))
     _clipboard_preview_pending[key]=signature
     if not bpy.app.timers.is_registered(process_clipboard_previews):bpy.app.timers.register(process_clipboard_previews,first_interval=.05)
     return None

@@ -389,6 +389,30 @@ def test_black_key_sheet_keeps_source_png_and_base():
         assert scene.sprotile_blend_b.image == keyed and scene.sprotile_blend_a.image == base
 
 
+def test_scan_settings():
+    scene, image = setup()
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
+    previous = tile_state(scene.sprotile_blend_b)
+    image.alpha_mode = 'NONE'
+    assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'CANCELLED'}
+    assert tile_state(scene.sprotile_blend_b) == previous
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    assert not scene.sprotile_overlay_cells and 'Alpha Mode' in addon.empty_scan_hint(image, CELL)
+    image.alpha_mode = 'STRAIGHT'
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    image.pack()  # keep generated pixels available when Blender reloads the colour space
+    scene.sprotile_overlay_index = 1
+    image.colorspace_settings.name = 'Non-Color'
+    assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'CANCELLED'}
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    assert scene.sprotile_overlay_index == 1
+    scene.property_unset('sprotile_overlay_scan_space')
+    assert not addon.scan_matches(scene, image)  # saved scan from an older release
+    assert '1 px' in addon.empty_scan_hint(image, 1)
+
+
+run('image settings invalidate results and old scans require a refresh', test_scan_settings)
 run('scan finds exactly the two overlay cells', test_scan_finds_two)
 run('kind filter lists one', test_filter_by_kind)
 run('Use as B sets B, Overlay style and Per Face', test_use_as_b)

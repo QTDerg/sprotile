@@ -1,0 +1,13 @@
+Sprotile 6.3.1
+Blender 4.4 or later
+
+The Overlay Browser now checks the image's Alpha Mode and Color Space
+before offering a preview or Use as B. Rescan after changing either
+setting or opening a file with results saved in an older release.
+Rescanning the same grid retains the selected cell when it still matches.
+
+Empty scans explain when alpha is disabled or the cell is only one
+pixel wide. A and B previews refresh when the image colour space changes.
+Repeated redraws of a queued preview preserve other pending previews.
+
+Drag Sprotile-6.3.1.zip into Blender to update the extension.

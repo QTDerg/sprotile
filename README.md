@@ -4,7 +4,7 @@ Sprotile maps tiles from a texture atlas onto meshes in Blender 4.4 and later. P
 
 ## Install
 
-1. Download **Sprotile-6.3.0.zip** from the release assets. To build it from source with Python 3.11 or later, run `python build.py` from the repository root. The ZIP appears in `dist/`. [Releases](https://github.com/QTDerg/sprotile/releases)
+1. Download **Sprotile-6.3.1.zip** from the release assets. To build it from source with Python 3.11 or later, run `python build.py` from the repository root. The ZIP appears in `dist/`. [Releases](https://github.com/QTDerg/sprotile/releases)
 2. If you're upgrading from the original single-file add-on, including upstream 5.3, disable and remove it in **Edit > Preferences > Add-ons**, then restart Blender. If you already use the Sprotile Extension, install the new ZIP over it.
 3. Drag the ZIP into Blender and follow the installation prompt. You can also select **Install from Disk** from the menu in **Edit > Preferences > Get Extensions**.
 
@@ -18,7 +18,7 @@ Sprotile maps tiles from a texture atlas onto meshes in Blender 4.4 and later. P
 
 Capture the mesh tile as A, then choose **Separate Sheet** in **Texture Blend > Overlay Browser**. Pick an image or open a PNG and set the size of its cells. Scan, select a cell, and click **Use as B**. The sheet and mesh atlas can use different tile sizes. [Overlay walkthrough](docs/Guide.md#layer-an-overlay)
 
-For large 8-bit sheets, **Scan with Less Memory** trades a temporary disk copy for lower peak RAM. The practice lesson uses a small atlas and walks through placing a leaf on a brick cube. [Practice lesson](docs/Guide.md#put-brick-and-a-leaf-on-a-cube) · [6.3.0 release notes](docs/Sprotile-6.3.0-Notes.txt) · [Blender release checks](tests/README.md)
+For large 8-bit sheets, **Scan with Less Memory** trades a temporary disk copy for lower peak RAM. The practice lesson uses a small atlas and walks through placing a leaf on a brick cube. [Practice lesson](docs/Guide.md#put-brick-and-a-leaf-on-a-cube) · [6.3.1 release notes](docs/Sprotile-6.3.1-Notes.txt) · [Blender release checks](tests/README.md)
 
 ## Credits
 

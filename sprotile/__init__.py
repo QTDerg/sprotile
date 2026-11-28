@@ -13,7 +13,7 @@ constants while their modules load.
 
 bl_info = {
     "name": "Sprotile",
-    "version": (6, 3, 0),
+    "version": (6, 3, 1),
     "author": "QTDerg, CrystalFissure",
     "blender": (4, 4, 0),
     "location": "View3D > Sidebar > Sprotile | View3D > Toolbar (Edit Mode)",
@@ -265,6 +265,8 @@ _PROPERTY_NAMES = (
     'sprotile_overlay_index',
     'sprotile_overlay_cells',
     'sprotile_overlay_scan_grid',
+    'sprotile_overlay_scan_alpha',
+    'sprotile_overlay_scan_space',
     'sprotile_overlay_scan_image',
     'sprotile_overlay_sheet',
     'sprotile_overlay_sheet_size',
