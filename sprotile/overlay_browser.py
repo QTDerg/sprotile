@@ -102,13 +102,18 @@ class MESH_OT_sprotile_scan_overlay_cells(bpy.types.Operator):
         except (RuntimeError, MemoryError, ValueError) as error:
             self.report({'WARNING'}, str(error))
             return {'CANCELLED'}
+        previous = selected_overlay_cell(scene) if scan_matches(scene, image) else None
+        coordinates = (previous.col, previous.row) if previous is not None else None
+        selected_index = 0
         scene.sprotile_overlay_cells.clear()
-        for col, row, kind, rgb in cells:
+        for index, (col, row, kind, rgb) in enumerate(cells):
             item = scene.sprotile_overlay_cells.add()
             item.col, item.row, item.kind, item.color = col, row, kind, rgb
+            if coordinates == (col, row):
+                selected_index = index
         scene.sprotile_overlay_scan_image = image
         scene.sprotile_overlay_scan_grid = (*image.size, cell_size)
-        scene.sprotile_overlay_index = 0
+        scene.sprotile_overlay_index = selected_index
         select_visible_cell(scene, context)
         invalidate_clipboard_slot(scene, 'overlay_cell')
         self.report({'INFO'}, f'{len(cells)} overlay cell(s) in {image.name}')
@@ -190,12 +195,16 @@ class VIEW3D_PT_sprotile_overlay_browser(bpy.types.Panel):
                 layout.label(text='Capture A or select a mesh with an atlas', icon='INFO')
                 return
             layout.label(text=f'{image.name} ({scene.sprotile_tile_size} px tiles)', icon='IMAGE_DATA')
-        layout.operator('mesh.sprotile_scan_overlay_cells', icon='VIEWZOOM')
-        if not scan_matches(scene, image):
-            layout.label(text='Scan this image to list its overlay cells', icon='INFO')
+        current = scan_matches(scene, image)
+        layout.operator('mesh.sprotile_scan_overlay_cells', text='Rescan Overlay Cells' if current else 'Scan Overlay Cells',
+                        icon='FILE_REFRESH' if current else 'VIEWZOOM')
+        if not current:
+            draw_hint(layout, 'Scan this image to list its overlay cells.')
             return
         if not len(scene.sprotile_overlay_cells):
-            layout.label(text='No cells contain both clear and solid pixels', icon='INFO')
+            draw_hint(layout, 'No overlay cells found. Check the cell size and that a complete cell contains both transparent and visible pixels.')
+            if scene.sprotile_overlay_source == 'SHEET':
+                draw_hint(layout, 'For a black background, use Open Sheet with Pure black key.')
             return
         layout.prop(scene, 'sprotile_overlay_kind', text='Kind')
         if selected_overlay_cell(scene) is None and not any(
@@ -241,6 +250,7 @@ def register_overlay_properties():
 # Names from other Sprotile modules, used when functions run (see __init__.py).
 from .tiles import resolve_atlas_image, image_size, validate_tile_dimensions, get_uv_inset
 from .core import feature_enabled
+from .hints import draw_hint
 from .blend_ops import invalidate_clipboard_slot
 from .overlays import finish_overlay_capture
 from .presets import clipboard_preview_icon

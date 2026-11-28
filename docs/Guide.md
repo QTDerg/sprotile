@@ -4,6 +4,34 @@ Open the **Sprotile** tab in the 3D Viewport sidebar with **N**. Most workflows 
 
 ![Blender in Edit Mode with the atlas picker on the left, a tiled courtyard with two selected faces in the centre, and Sprotile’s Map Tiles panel on the right.](images/sprotile-picker.png)
 
+## Put brick and a leaf on a cube
+
+Start with Blender’s default cube. You’ll map a brick tile to every face, then add a leaf to just one face. The practice atlas comes with Sprotile and packs into your project when you use it.
+
+![The practice atlas has three square tiles. Moss is on the left, brick in the middle, and a leaf on transparent pixels on the right.](../sprotile/assets/practice-atlas.png)
+
+1. With the cube selected, press **Tab**, then **3** on the number row for Face Select. Press **A** over the mesh to select all six faces.
+2. Press **N**, open **Sprotile > Map Tiles**, and click **Use Practice Atlas**. Click **Open Picker**. You should see the three tiles above.
+3. Click the middle **brick** tile, then click **Map Per Face**. Switch to **Material Preview**. Every side of the cube should now show a full brick tile.
+4. Open **Texture Blend** and choose **Overlay cell** under **Quick start**. With brick still selected in the picker, click **Capture A**. A is the background that will show through the leaf.
+5. In **Overlay Browser**, choose **Mesh Atlas** and click **Scan Overlay Cells**. The leaf is the only result, at column 2, row 0. Click **Use as B**.
+6. Click one cube face in the viewport, then click **Apply Blend** in Texture Blend. The leaf should sit over the brick on that face. Check a neighbouring face to see the plain brick.
+
+![Completed practice cube with a leaf over the front brick face and plain brick on the top and right faces.](images/practice-cube.png)
+
+If the picker grid cuts through your own artwork, set **Map Tiles > Tile Size** to the width of one cell in pixels. If the cube looks grey, check the viewport shading before mapping again.
+
+## Choose a tool for the job
+
+| What you want to see | Tool to use |
+| --- | --- |
+| A whole floor tile repeated on each selected face | **Map Per Face** |
+| One sign or image spanning several faces | **Map as Patch** |
+| Replace surface tiles as you drag across the mesh | Pick a tile and drag **Sprotile Paint** over the faces |
+| Some of the original texture showing through your brushwork | **Paint B by hand** to paint the amount of B over A |
+| A band of B across a selected strip | **Path** in Texture Blend |
+| A trail you can draw, extend and erase on tiled ground | **Path brush** in Texture Blend |
+
 ## Map or paint a tile
 
 1. In Face Select, select the faces you want to texture. If they need an atlas, choose **Map Tiles > Set Up Atlas…** and open an image. Existing atlas materials can be used directly.
@@ -60,7 +88,7 @@ Under **Patch Fit**, choose how the projected outline fills the tile. If adjacen
 
 For a single cutout that fills a PNG, choose **Open PNG as B**. **Soften B** generates a soft edge from a captured tile. For artwork with a pure black background, the PNG file selector also offers **Pure black key**.
 
-Scan again after editing or reloading the sheet. On large images, a fresh scan also restores cell previews after reopening a file. Pack external images into the Blender file or keep their paths available when moving the project.
+Click **Rescan Overlay Cells** after editing or reloading the sheet. Your selected coordinates stay selected if the cell still matches the filter. A qualifying cell has at least one pixel below 50% alpha and one at or above 50%. Incomplete cells along the right and bottom edges are skipped. On large images, rescanning restores previews after reopening a file. Pack external images into the Blender file or keep their paths available when moving the project.
 
 ## Export blends to Unreal
 

@@ -303,15 +303,17 @@ def find_atlas_image(obj, face=None):
             pass
         return None
 
-    materials = []
-    if obj.active_material is not None and obj.active_material not in materials:
-        materials.append(obj.active_material)
-    for mat in obj.data.materials:
-        if mat is not None and mat not in materials:
-            materials.append(mat)
-
-    for mat in materials:
-        image = image_from_material(mat)
+    active = obj.active_material
+    if active is not None:
+        image = image_from_material(active)
+        if image is not None:
+            return image
+    seen = {active, None}
+    for material in obj.data.materials:
+        if material in seen:
+            continue
+        seen.add(material)
+        image = image_from_material(material)
         if image is not None:
             return image
     return None

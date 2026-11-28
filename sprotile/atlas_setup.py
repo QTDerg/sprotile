@@ -4,13 +4,15 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from bpy.props import StringProperty
+from bpy.props import BoolProperty, StringProperty
 
 from .blend_settings import BLEND_ORIGINAL_MATERIAL, SHARED_PATCH_ID
 from .blend_storage import face_is_blended
 from .core import MATERIALS_ALWAYS_USE_NODES
 from .draw import tag_redraw_view3d
 from .tiles import atlas_for_material_index, image_from_material, image_size, is_editable_mesh
+
+PRACTICE_ATLAS = Path(__file__).with_name('assets') / 'practice-atlas.png'
 
 
 def untextured_selection(obj, bm):
@@ -100,6 +102,7 @@ class MESH_OT_sprotile_setup_atlas(bpy.types.Operator):
     bl_options = {'REGISTER', 'UNDO'}
 
     filepath: StringProperty(subtype='FILE_PATH', options={'SKIP_SAVE'})
+    practice: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
     filter_glob: StringProperty(default='*.png;*.jpg;*.jpeg;*.tga;*.bmp;*.tif;*.tiff;*.webp;*.exr',
                                 options={'HIDDEN'})
 
@@ -108,7 +111,15 @@ class MESH_OT_sprotile_setup_atlas(bpy.types.Operator):
         obj = context.active_object
         return is_editable_mesh(obj) and obj.data.is_editable
 
+    @classmethod
+    def description(cls, context, properties):
+        if properties.practice:
+            return 'Assign the bundled moss, brick and leaf atlas and select its first 64 px tile'
+        return 'Choose an atlas image for the selected untextured faces on the active mesh'
+
     def invoke(self, context, event):
+        if self.practice:
+            return self.execute(context)
         try:
             untextured_selection(context.active_object, bmesh.from_edit_mesh(context.active_object.data))
         except ValueError as error:
@@ -130,19 +141,25 @@ class MESH_OT_sprotile_setup_atlas(bpy.types.Operator):
         image = None
         try:
             faces, skipped = untextured_selection(obj, bm)
-            path = bpy.path.abspath(self.filepath)
-            if not path or not Path(path).is_file():
+            path = PRACTICE_ATLAS if self.practice else Path(bpy.path.abspath(self.filepath))
+            if not path.is_file():
                 raise ValueError('Choose an atlas image file')
             existing = {item.as_pointer() for item in bpy.data.images}
-            image = bpy.data.images.load(path, check_existing=True)
+            image = bpy.data.images.load(str(path), check_existing=True)
             if min(image_size(image)) <= 0:
                 raise ValueError('Blender could not read pixels from that image')
+            if self.practice and not image.packed_file:
+                image.pack()
             assign_atlas(obj, bm, faces, image)
         except (OSError, RuntimeError, ValueError, MemoryError) as error:
             if image is not None and image.as_pointer() not in existing and not image.users:
                 bpy.data.images.remove(image)
             self.report({'WARNING'}, str(error))
             return {'CANCELLED'}
+        if self.practice:
+            scene = context.scene
+            scene.sprotile_tile_size, scene.sprotile_tile_mode = 64, 'FULL'
+            scene.sprotile_active_col, scene.sprotile_active_row = 0, 0
         tag_redraw_view3d()
         message = f'{image.name} assigned to {len(faces)} face(s). Open Picker to choose a tile'
         if skipped:

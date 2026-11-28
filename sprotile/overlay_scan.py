@@ -49,7 +49,7 @@ def _cache_overlay_thumbnails(image, cell, pixels, found):
     """Keep reduced pixels from the latest explicit scan, using a fixed byte budget."""
     global _thumbnail_cache
     count = len(found)
-    index_bytes = count * np.dtype(np.uint64).itemsize
+    index_bytes = count * np.dtype(np.int64).itemsize
     texel_budget = (OVERLAY_THUMBNAIL_BUDGET - index_bytes) // (count * 4 * pixels.itemsize) if count else 0
     if texel_budget < 1:
         return
@@ -57,12 +57,11 @@ def _cache_overlay_thumbnails(image, cell, pixels, found):
     offsets = ((2 * np.arange(side) + 1) * cell) // (2 * side)
     height, width = pixels.shape[:2]
     cols = width // cell
-    indices = np.empty(count, dtype=np.uint64)
-    thumbnails = np.empty((count, side, side, 4), dtype=pixels.dtype)
-    for index, (col, row, _kind, _colour) in enumerate(found):
-        y, x = height - (row + 1) * cell, col * cell
-        indices[index] = row * cols + col
-        thumbnails[index] = pixels[y + offsets[:, None], x + offsets]
+    indices = np.fromiter((row * cols + col for col, row, _, _ in found), dtype=np.int64, count=count)
+    rows, columns = np.divmod(indices, cols)
+    y = (height - (rows + 1) * cell)[:, None] + offsets
+    x = (columns * cell)[:, None] + offsets
+    thumbnails = pixels[y[:, :, None], x[:, None, :]]
     _thumbnail_cache = (scan_key(image, cell), bool(image.is_dirty), indices, thumbnails)
 
 
@@ -78,7 +77,7 @@ def overlay_thumbnail_pixels(image, cell, col, row):
     if not (0 <= col < cols and 0 <= row < height // cell):
         return None
     cell_index = row * cols + col
-    index = np.searchsorted(indices, np.uint64(cell_index))
+    index = np.searchsorted(indices, cell_index)
     if index < len(indices) and int(indices[index]) == cell_index:
         return thumbnails[index]
     return None
@@ -114,9 +113,18 @@ def scan_overlay_cells(image, cell=64, force=False):
         solid = block[..., 3] >= ALPHA_CUTOFF
         solid_count = solid.sum(axis=(0, 2))
         total = cell * cell
-        for col in np.nonzero((solid_count > 0) & (solid_count < total))[0]:
-            texels = block[:, col][solid[:, col]][:, :3]
-            rgb = tuple(float(v) for v in texels.mean(axis=0))
+        columns = np.flatnonzero((solid_count > 0) & (solid_count < total))
+        if not len(columns):
+            continue
+        # Reduce a row of candidate cells in bulk. Exclude transparent RGB even on float images.
+        candidates, mask = block, solid
+        if len(columns) != cols:
+            candidates, mask = block[:, columns], solid[:, columns]
+        sums = [np.sum(candidates[..., channel], axis=(0, 2), where=mask, dtype=np.float64)
+                for channel in range(3)]
+        means = np.column_stack(sums) / solid_count[columns, None]
+        for col, colour in zip(columns, means.tolist()):
+            rgb = tuple(colour)
             found.append((int(col), row, classify_colour(rgb), rgb))
     if force:
         try:

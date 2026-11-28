@@ -68,10 +68,12 @@ def source_files(package_dir=PACKAGE):
 
 
 def source_hash(package_dir=PACKAGE):
-    """One SHA-256 over every module's name and bytes: what validation.json and the release check record."""
+    """Hash the add-on modules and bundled practice atlas used by the release checks."""
     digest = hashlib.sha256()
-    for path in source_files(package_dir):
-        digest.update(path.name.encode('utf-8') + b'\0' + path.read_bytes() + b'\0')
+    package_dir = Path(package_dir)
+    for path in [*source_files(package_dir), package_dir/'assets'/'practice-atlas.png']:
+        name = path.relative_to(package_dir).as_posix()
+        digest.update(name.encode('utf-8') + b'\0' + path.read_bytes() + b'\0')
     return digest.hexdigest()
 
 

@@ -18,7 +18,7 @@ def build(root, output_directory=None):
     if not (source/'__init__.py').is_file():
         raise FileNotFoundError(source/'__init__.py')
     notes = root/'docs'/f'Sprotile-{version}-Notes.txt'
-    members = [manifest, *sorted(source.glob('*.py')), root/'LICENSE', notes]
+    members = [manifest, *sorted(source.glob('*.py')), source/'assets'/'practice-atlas.png', root/'LICENSE', notes]
     destination = root/'dist' if output_directory is None else output_directory
     destination.mkdir(exist_ok=True)
     archive = destination/f'Sprotile-{version}.zip'
@@ -27,7 +27,8 @@ def build(root, output_directory=None):
         candidate = Path(stage)/archive.name
         with zipfile.ZipFile(candidate, 'x') as output:
             for path in members:
-                member = zipfile.ZipInfo(path.name, (1980, 1, 1, 0, 0, 0))
+                name = path.relative_to(source).as_posix() if path.is_relative_to(source) else path.name
+                member = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
                 member.create_system = 3
                 member.external_attr = 0o100644 << 16
                 # Storing the small source files keeps the ZIP independent of zlib versions.

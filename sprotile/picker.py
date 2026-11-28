@@ -750,11 +750,6 @@ class MESH_OT_sprotile_preview_helper(bpy.types.Operator):
                 scissor_on = True
 
             set_preview_image(self, scene, resolve_atlas_image(context.active_object))
-            if self.image is not None:
-                self.atlas_width, self.atlas_height = image_size(self.image)
-            else:
-                self.atlas_width = 0
-                self.atlas_height = 0
 
             if self.image is None or self.atlas_width <= 0 or self.atlas_height <= 0:
                 font_id = 0

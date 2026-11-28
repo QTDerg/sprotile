@@ -162,6 +162,28 @@ def test_explicit_rescan_after_reload():
         assert len(scene.sprotile_overlay_cells) == 0
 
 
+def test_rescan_keeps_coordinates():
+    import numpy as np
+    scene, image = setup()
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    scene.sprotile_overlay_index = 1
+    pixels = np.empty((SIZE, SIZE, 4), dtype=np.float32)
+    image.pixels.foreach_get(pixels.ravel())
+    pixels[-CELL:, :CELL // 2, 3] = 0  # a new result before both existing cells
+    image.pixels.foreach_set(pixels.ravel())
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    item = addon.selected_overlay_cell(scene)
+    assert (scene.sprotile_overlay_index, item.col, item.row) == (2, 2, 3)
+    pixels[:CELL, 2*CELL:3*CELL, 3] = 1
+    image.pixels.foreach_set(pixels.ravel())
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    assert scene.sprotile_overlay_index == 0
+    scene.sprotile_overlay_index = 1
+    scene.sprotile_blend_a.image = atlas()
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    assert scene.sprotile_overlay_index == 0
+
+
 def test_dirty_image_helper():
     import numpy as np
     scene, image = setup()
@@ -169,6 +191,31 @@ def test_dirty_image_helper():
     image.pixels.foreach_set(np.ones(SIZE * SIZE * 4, dtype=np.float32))
     image.update()
     assert addon.overlay_cells(image) == []
+
+
+def test_colour_and_thumbnail_match_full_resolution():
+    import numpy as np
+    cell, width, height = 4, 43, 19
+    pixels = np.random.default_rng(19).random((height, width, 4), dtype=np.float32)
+    pixels[..., 3] = np.where(pixels[..., 3] < .5, .49, .5)
+    pixels[-cell:, :cell, 3] = 0.
+    pixels[-cell:, cell:2*cell, 3] = 1.
+    image = bpy.data.images.new('Scanner reference', width, height, alpha=True, float_buffer=True)
+    image.pixels.foreach_set(pixels.ravel())
+    cells = addon.scan_overlay_cells(image, cell, force=True)
+    reference = []
+    for row in range(height // cell):
+        y = height - (row + 1) * cell
+        for col in range(width // cell):
+            tile = pixels[y:y+cell, col*cell:(col+1)*cell]
+            solid = tile[..., 3] >= .5
+            if not solid.any() or solid.all():
+                continue
+            rgb = tile[solid, :3].mean(axis=0, dtype=np.float64)
+            reference.append((col, row, addon.classify_colour(rgb), rgb))
+            np.testing.assert_array_equal(addon.overlay_thumbnail_pixels(image, cell, col, row), tile)
+    assert [c[:3] for c in cells] == [r[:3] for r in reference]
+    np.testing.assert_allclose([c[3] for c in cells], [r[3] for r in reference])
 
 
 def test_optional_preview_allocation():
@@ -302,7 +349,9 @@ run('partial rows and columns match picker bounds', test_partial_cells_match_pic
 run('Use as B requires the scanned image, dimensions and tile size', test_use_only_with_scanned_grid)
 run('Use as B follows the visible kind after filtering or rescanning', test_filter_selection)
 run('Scan rereads a reloaded file of the same size', test_explicit_rescan_after_reload)
+run('rescan follows the same cell after insertions and falls back on removal or a new image', test_rescan_keeps_coordinates)
 run('helper refreshes edited image pixels', test_dirty_image_helper)
+run('mixed-alpha means and thumbnails match direct reads on a padded sheet', test_colour_and_thumbnail_match_full_resolution)
 run('cells remain usable if the preview buffer cannot be allocated', test_optional_preview_allocation)
 run('Open Sheet preserves both captures, then Use as B uses the separate grid', test_open_sheet_and_choose_one_cell)
 run('missing sheet preserves B and whole-PNG capture keeps its layout', test_cancelled_sheet_and_whole_png)

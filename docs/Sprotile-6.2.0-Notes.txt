@@ -1,0 +1,28 @@
+Sprotile 6.2.0
+Blender 4.4 or later
+
+Try Sprotile on the default cube
+
+Select faces in Edit Mode, open Sprotile > Map Tiles and click Use Practice
+Atlas. This assigns a packed three-tile image and selects the first 64 px
+square. Pick moss or brick to map the faces. The leaf has a transparent
+background for practising overlays. Open Illustrated Guide in Quick Help
+leads to the cube lesson, with a visible result to check at each stage.
+
+Browse and rescan overlays
+
+Rescan Overlay Cells keeps the selected coordinates on the same sheet and
+grid when the cell still matches the filter. If the cell disappears, the
+browser selects the first matching result. An empty scan explains what to
+check, including cell size and the black-key import option.
+
+The scanner now measures colours for groups of cells and gathers reduced
+previews in bulk. It still checks the original pixels and uses an 8 MiB
+budget for the cached thumbnails. The picker also skips duplicate image
+size reads and stops searching once it finds the active material's atlas.
+
+Install
+
+Drag Sprotile-6.2.0.zip into Blender and confirm the installation.
+If upgrading from the single-file add-on, remove the old add-on under
+Edit > Preferences > Add-ons and restart Blender before installing.

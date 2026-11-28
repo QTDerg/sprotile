@@ -69,6 +69,28 @@ def test_first_tile(path):
     assert addon.read_blend_recipe(bpy.context)['b']['image'] == image
 
 
+def test_practice_atlas(path):
+    obj = strip()
+    bm = choose(obj, 0, 1)
+    scene = bpy.context.scene
+    scene.sprotile_tile_size, scene.sprotile_tile_mode = 16, 'HALF_WIDE'
+    assert bpy.ops.mesh.sprotile_setup_atlas('INVOKE_DEFAULT', practice=True) == {'FINISHED'}
+    image = addon.resolve_atlas_image(obj)
+    assert image.packed_file and tuple(image.size) == (192, 64)
+    assert (scene.sprotile_tile_mode, scene.sprotile_tile_size) == ('FULL', 64)
+    assert (scene.sprotile_active_col, scene.sprotile_active_row) == (0, 0)
+    scene.sprotile_active_col = 1
+    assert bpy.ops.mesh.sprotile_map_selected(mapping_mode='PER_FACE') == {'FINISHED'}
+    assert bpy.ops.mesh.sprotile_capture_blend_tile(slot='A') == {'FINISHED'}
+    scene.sprotile_overlay_source, scene.sprotile_overlay_kind = 'ATLAS', 'ALL'
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    assert [(r.col, r.row, r.kind) for r in scene.sprotile_overlay_cells] == [(2, 0, 'grass')]
+    assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
+    assert bpy.ops.mesh.sprotile_apply_blend() == {'FINISHED'}
+    assert addon.read_blend_recipe(bpy.context)['b']['image'] == image
+    assert [f.material_index for f in bm.faces if f.index > 1] == [0, 0]
+
+
 def test_repeat_mixed_selection(path):
     obj = strip()
     plain = bpy.data.materials.new('Artist material')
@@ -161,7 +183,7 @@ if __name__ == '__main__':
         sample.save()
         bpy.data.images.remove(sample)
         for test in (test_failed_setup, test_first_tile, test_repeat_mixed_selection, test_setup_undo_redo,
-                     test_linked_instances_keep_overrides):
+                     test_linked_instances_keep_overrides, test_practice_atlas):
             try:
                 test(path)
             except Exception:

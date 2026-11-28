@@ -34,8 +34,9 @@ class VIEW3D_PT_sprotile_main(bpy.types.Panel):
         col = layout.column(align=True)
         if in_edit:
             if atlas is None:
-                col.label(text="Select faces and choose an atlas image", icon='INFO')
+                draw_hint(col, "Select the faces you want to texture, then choose an atlas.")
                 col.operator("mesh.sprotile_setup_atlas", text="Set Up Atlas…", icon='FILE_FOLDER')
+                col.operator("mesh.sprotile_setup_atlas", text="Use Practice Atlas", icon='IMAGE_DATA').practice = True
             else:
                 col.label(text=atlas.name, icon='IMAGE_DATA')
         # Keep Close Picker available when the user leaves Edit Mode.
@@ -87,6 +88,8 @@ class VIEW3D_PT_sprotile_main(bpy.types.Panel):
         header, body = layout.panel('sprotile_workflow_guide', default_closed=True)
         header.label(text='Quick Help', icon='INFO')
         if body:
+            body.operator('wm.url_open', text='Open Illustrated Guide', icon='URL').url = (
+                'https://github.com/QTDerg/sprotile/blob/main/docs/Guide.md')
             for line in ('Click a picker tile to choose it.',
                          'Ctrl-click a tile or press 4 to map.',
                          'Over a tile, R turns and X or Y flips.',
@@ -145,4 +148,5 @@ class VIEW3D_PT_sprotile_main(bpy.types.Panel):
 # Names from other Sprotile modules, used when functions run. Imported after this module's own
 # definitions so that modules which use each other can load (see __init__.py).
 from .workspace import workspace_exists
+from .hints import draw_hint
 from .tiles import get_tile_transform, is_editable_mesh, resolve_atlas_image, transform_is_default
