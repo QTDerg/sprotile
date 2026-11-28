@@ -3,3 +3,5 @@
 *.zip binary
 # Preserve original release bytes for the recorded fixture checksums.
 tests/fixtures/*/sprotile.py -text
+# Release notes ship verbatim in the verified installer.
+docs/Sprotile-*-Notes.txt -text
