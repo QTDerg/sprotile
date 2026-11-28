@@ -1,0 +1,10 @@
+{
+  "commit": "e44df23477ea430600e90aa2c90b9620a4ee9011",
+  "blob": "5e4c426405ed6794a0bd58fea09236f8f1f9651d",
+  "url": "https://github.com/QTDerg/sprotile/commit/e44df23477ea430600e90aa2c90b9620a4ee9011",
+  "date": "2026-09-10T02:31:21Z",
+  "upstream_version": "5.3",
+  "experimental_version": "5.4.0",
+  "downloaded_on": "2026-10-21",
+  "change": "Experimental standard-node Blender texture blending with captured A/B tiles, dedicated UV maps, live gradient controls, preserved Tint and previous-material restoration"
+}

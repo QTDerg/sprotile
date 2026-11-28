@@ -1,2 +1,5 @@
 * text=auto eol=lf
 *.png binary
+*.zip binary
+# Preserve original release bytes for the recorded fixture checksums.
+tests/fixtures/*/sprotile.py -text

@@ -2,6 +2,8 @@
 
 from collections import OrderedDict
 from math import isqrt
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -9,6 +11,7 @@ ALPHA_CUTOFF = .5
 OVERLAY_THUMBNAIL_BUDGET = 8 * 1024 * 1024
 OVERLAY_THUMBNAIL_EDGE = 48
 OVERLAY_THUMBNAIL_READ_LIMIT = 32 * 1024 * 1024
+BYTE_TO_FLOAT = np.arange(256, dtype=np.float32) * np.float32(1 / 255)
 _scan_cache = OrderedDict()
 _thumbnail_cache = None
 
@@ -45,12 +48,67 @@ def clear_overlay_thumbnail_cache():
     _thumbnail_cache = None
 
 
+def supports_byte_scan(image):
+    """A single RGBA byte buffer that Blender can export without a colour conversion."""
+    return (image.source in {'FILE', 'GENERATED'} and image.alpha_mode != 'NONE'
+            and not image.is_float and image.depth == 32 and image.channels == 4
+            and not image.use_multiview and not image.use_view_as_render
+            and image.colorspace_settings.name in {'sRGB', 'Non-Color'})
+
+
+def read_byte_pixels(image, width, height):
+    """Snapshot the live buffer, including unsaved edits. Keep the decoded array in native bytes."""
+    if not supports_byte_scan(image):
+        raise ValueError('Low-memory scanning needs a single 8-bit RGBA image in sRGB or Non-Color')
+    import bpy
+    try:
+        import OpenImageIO as oiio
+    except ImportError as error:
+        raise ValueError('This Blender build lacks OpenImageIO. Use Scan Overlay Cells') from error
+    with TemporaryDirectory(prefix='sprotile-scan-') as directory:
+        path = str(Path(directory) / 'sheet.tif')
+        # PNG encoding itself can allocate a full float buffer. An uncompressed
+        # TIFF keeps native bytes, including the RGB under zero alpha.
+        scene = bpy.data.scenes.new('Sprotile temporary scan')
+        try:
+            settings = scene.render.image_settings
+            settings.file_format = 'TIFF'
+            settings.tiff_codec = 'NONE'
+            settings.color_mode = 'RGBA'
+            settings.color_depth = '8'
+            try:
+                scene.display_settings.display_device = 'sRGB'
+                scene.view_settings.view_transform = 'Standard'
+                scene.view_settings.look = 'None'
+            except TypeError as error:
+                raise ValueError('The current colour configuration needs the regular Scan Overlay Cells') from error
+            scene.render.dither_intensity = 0
+            image.save_render(path, scene=scene)
+        finally:
+            bpy.data.scenes.remove(scene)
+        config = oiio.ImageSpec()
+        config.attribute('oiio:UnassociatedAlpha', 1)  # keep RGB even under fully transparent pixels
+        reader = oiio.ImageInput.open(path, config)
+        if reader is None:
+            raise ValueError('Could not read the temporary scan image')
+        try:
+            spec = reader.spec()
+            if (spec.width, spec.height, spec.nchannels) != (width, height, 4) or spec.format != oiio.UINT8:
+                raise ValueError('The temporary image has a different pixel format. Use Scan Overlay Cells')
+            pixels = reader.read_image(0, 0, 0, 4, oiio.UINT8)
+            if pixels is None:
+                raise ValueError('Could not decode the temporary scan image')
+        finally:
+            reader.close()
+    return pixels[::-1]  # match the bottom-up Blender buffer
+
+
 def _cache_overlay_thumbnails(image, cell, pixels, found):
     """Keep reduced pixels from the latest explicit scan, using a fixed byte budget."""
     global _thumbnail_cache
     count = len(found)
     index_bytes = count * np.dtype(np.int64).itemsize
-    texel_budget = (OVERLAY_THUMBNAIL_BUDGET - index_bytes) // (count * 4 * pixels.itemsize) if count else 0
+    texel_budget = (OVERLAY_THUMBNAIL_BUDGET - index_bytes) // (count * 4 * BYTE_TO_FLOAT.itemsize) if count else 0
     if texel_budget < 1:
         return
     side = min(cell, OVERLAY_THUMBNAIL_EDGE, isqrt(texel_budget))
@@ -62,6 +120,8 @@ def _cache_overlay_thumbnails(image, cell, pixels, found):
     y = (height - (rows + 1) * cell)[:, None] + offsets
     x = (columns * cell)[:, None] + offsets
     thumbnails = pixels[y[:, :, None], x[:, None, :]]
+    if thumbnails.dtype == np.uint8:
+        thumbnails = BYTE_TO_FLOAT[thumbnails]
     _thumbnail_cache = (scan_key(image, cell), bool(image.is_dirty), indices, thumbnails)
 
 
@@ -83,13 +143,13 @@ def overlay_thumbnail_pixels(image, cell, col, row):
     return None
 
 
-def scan_overlay_cells(image, cell=64, force=False):
+def scan_overlay_cells(image, cell=64, force=False, *, low_memory=False):
     """Every overlay cell of `image` as (col, row, kind, (r, g, b)); row 0 is the top row, like the picker."""
     width, height = (int(v) for v in image.size)
     cell = max(1, int(cell))
-    if force:
-        clear_overlay_thumbnail_cache()
     if cell == 1 or width < cell or height < cell:
+        if force:
+            clear_overlay_thumbnail_cache()
         return []
     if not image.has_data:
         image.reload()
@@ -101,16 +161,21 @@ def scan_overlay_cells(image, cell=64, force=False):
         _scan_cache.move_to_end(key)
         return list(_scan_cache[key])
     if image.alpha_mode == 'NONE':
+        if force:
+            clear_overlay_thumbnail_cache()
         return []
-    pixels = np.empty(width * height * 4, dtype=np.float32)
-    image.pixels.foreach_get(pixels)
-    pixels = pixels.reshape(height, width, 4)   # Blender stores rows from the bottom
+    if low_memory:
+        pixels = read_byte_pixels(image, width, height)
+    else:
+        pixels = np.empty(width * height * 4, dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        pixels = pixels.reshape(height, width, 4)
     cols, rows = width // cell, height // cell
     found = []
     for row in range(rows):   # the picker starts at the top, even with an incomplete bottom row
         low = height - (row + 1) * cell
         block = pixels[low:low + cell, :cols * cell].reshape(cell, cols, cell, 4)
-        solid = block[..., 3] >= ALPHA_CUTOFF
+        solid = block[..., 3] >= (128 if low_memory else ALPHA_CUTOFF)
         solid_count = solid.sum(axis=(0, 2))
         total = cell * cell
         columns = np.flatnonzero((solid_count > 0) & (solid_count < total))
@@ -120,13 +185,18 @@ def scan_overlay_cells(image, cell=64, force=False):
         candidates, mask = block, solid
         if len(columns) != cols:
             candidates, mask = block[:, columns], solid[:, columns]
-        sums = [np.sum(candidates[..., channel], axis=(0, 2), where=mask, dtype=np.float64)
-                for channel in range(3)]
+        sums = []
+        for channel in range(3):
+            values = candidates[..., channel]
+            if low_memory:
+                values = BYTE_TO_FLOAT[values]
+            sums.append(np.sum(values, axis=(0, 2), where=mask, dtype=np.float64))
         means = np.column_stack(sums) / solid_count[columns, None]
         for col, colour in zip(columns, means.tolist()):
             rgb = tuple(colour)
             found.append((int(col), row, classify_colour(rgb), rgb))
     if force:
+        clear_overlay_thumbnail_cache()
         try:
             _cache_overlay_thumbnails(image, cell, pixels, found)
         except MemoryError:

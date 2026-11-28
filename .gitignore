@@ -4,3 +4,6 @@ __pycache__/
 *.blend[0-9]*
 dist/
 tests/*_results.json
+tests/.work/
+tests/results/
+/validation.json

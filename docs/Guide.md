@@ -86,6 +86,8 @@ Under **Patch Fit**, choose how the projected outline fills the tile. If adjacen
 
 ![The Separate Sheet browser showing a selected overlay cell and its checkerboard preview.](images/overlay-sheet.png)
 
+**Scan with Less Memory** appears below the regular scan button for single 8-bit RGBA images of at least 4,194,304 pixels (for example, 2048 × 2048). It supports sRGB and Non-Color images with **View as Render** switched off. Use it when RAM is tight. Blender writes a temporary uncompressed TIFF from the current pixels, including unsaved paint edits. Allow about 64 MiB of temporary disk space for a 4096 × 4096 sheet. The file is removed after reading. Both buttons use the same cell grid, filter and thumbnail rules.
+
 For a single cutout that fills a PNG, choose **Open PNG as B**. **Soften B** generates a soft edge from a captured tile. For artwork with a pure black background, the PNG file selector also offers **Pure black key**.
 
 Click **Rescan Overlay Cells** after editing or reloading the sheet. Your selected coordinates stay selected if the cell still matches the filter. A qualifying cell has at least one pixel below 50% alpha and one at or above 50%. Incomplete cells along the right and bottom edges are skipped. On large images, rescanning restores previews after reopening a file. Pack external images into the Blender file or keep their paths available when moving the project.

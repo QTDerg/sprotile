@@ -1,12 +1,12 @@
 """Browse the scanned overlay cells of an atlas and use a visible cell as texture B."""
 
 import bpy
-from bpy.props import (CollectionProperty, EnumProperty, FloatVectorProperty, IntProperty,
+from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatVectorProperty, IntProperty,
                        IntVectorProperty, PointerProperty, StringProperty)
 
 # Keep the original Python entry points available to scripts that browse an atlas.
 from .overlay_scan import (OVERLAY_THUMBNAIL_READ_LIMIT, classify_colour, overlay_cells,
-                           overlay_thumbnail_pixels, scan_key, scan_overlay_cells)
+                           overlay_thumbnail_pixels, scan_key, scan_overlay_cells, supports_byte_scan)
 
 OVERLAY_KINDS = [('grass', 'Grass', 'Green, olive and yellow-green fringes'),
                  ('snow', 'Snow', 'White, pale blue or pale violet cells'),
@@ -89,6 +89,14 @@ class MESH_OT_sprotile_scan_overlay_cells(bpy.types.Operator):
     bl_label = 'Scan Overlay Cells'
     bl_options = {'REGISTER'}
 
+    low_memory: BoolProperty(name='Use Less Memory', options={'SKIP_SAVE'})
+
+    @classmethod
+    def description(cls, context, properties):
+        if properties.low_memory:
+            return 'Use a temporary disk copy of the current 8-bit pixels to reduce peak RAM'
+        return 'List the complete cells that contain pixels on both sides of 50% alpha'
+
     def execute(self, context):
         scene = context.scene
         image = browser_image(context)
@@ -98,8 +106,8 @@ class MESH_OT_sprotile_scan_overlay_cells(bpy.types.Operator):
         cell_size = browser_cell_size(scene)
         try:
             validate_tile_dimensions(cell_size, cell_size, *image.size)
-            cells = scan_overlay_cells(image, cell_size, force=True)
-        except (RuntimeError, MemoryError, ValueError) as error:
+            cells = scan_overlay_cells(image, cell_size, force=True, low_memory=self.low_memory)
+        except (RuntimeError, MemoryError, ValueError, OSError) as error:
             self.report({'WARNING'}, str(error))
             return {'CANCELLED'}
         previous = selected_overlay_cell(scene) if scan_matches(scene, image) else None
@@ -198,6 +206,8 @@ class VIEW3D_PT_sprotile_overlay_browser(bpy.types.Panel):
         current = scan_matches(scene, image)
         layout.operator('mesh.sprotile_scan_overlay_cells', text='Rescan Overlay Cells' if current else 'Scan Overlay Cells',
                         icon='FILE_REFRESH' if current else 'VIEWZOOM')
+        if image.size[0] * image.size[1] >= 2048**2 and supports_byte_scan(image):
+            layout.operator('mesh.sprotile_scan_overlay_cells', text='Scan with Less Memory').low_memory = True
         if not current:
             draw_hint(layout, 'Scan this image to list its overlay cells.')
             return

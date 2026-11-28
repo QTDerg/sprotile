@@ -226,6 +226,54 @@ def test_optional_preview_allocation():
     assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
 
 
+def test_low_memory_matches_live_pixels():
+    import numpy as np
+    scene, _ = setup()
+    width, height, cell = 37, 19, 4
+    scene.sprotile_overlay_source = 'SHEET'
+    scene.sprotile_overlay_sheet_size = cell
+    pixels = np.random.default_rng(7).integers(0, 256, (height, width, 4), dtype=np.uint8)
+    pixels[..., 3] = np.where(pixels[..., 3] < 128, 127, 128)
+    pixels[::3, ::2, 3] = 0
+    initial_scenes = set(bpy.data.scenes)
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / 'saved.png'
+        image = bpy.data.images.new('Byte comparison', width, height, alpha=True)
+        image.filepath_raw, image.file_format = str(path), 'PNG'
+        image.save()
+        original = path.read_bytes()
+        image.pack()
+        packed = bytes(image.packed_file.data)
+        scene.sprotile_overlay_sheet = image
+        for space, alpha in [('sRGB', 'STRAIGHT'), ('Non-Color', 'CHANNEL_PACKED'), ('sRGB', 'PREMUL')]:
+            image.colorspace_settings.name, image.alpha_mode = space, alpha
+            image.pixels.foreach_set((pixels.astype(np.float32) / 255).ravel())
+            assert image.is_dirty
+            expected = addon.scan_overlay_cells(image, cell, force=True)
+            assert expected
+            thumbs = [addon.overlay_thumbnail_pixels(image, cell, col, row).copy() for col, row, _, _ in expected]
+            assert bpy.ops.mesh.sprotile_scan_overlay_cells(low_memory=True) == {'FINISHED'}
+            found = [(item.col, item.row, item.kind) for item in scene.sprotile_overlay_cells]
+            assert found == [item[:3] for item in expected]
+            np.testing.assert_allclose([list(i.color) for i in scene.sprotile_overlay_cells],
+                                       [i[3] for i in expected], rtol=1e-6)
+            for (col, row, _), thumbnail in zip(found, thumbs):
+                np.testing.assert_array_equal(addon.overlay_thumbnail_pixels(image, cell, col, row), thumbnail)
+            assert image.is_dirty and image.filepath_raw == str(path)
+            assert bytes(image.packed_file.data) == packed and path.read_bytes() == original
+        assert set(bpy.data.scenes) == initial_scenes
+        with patch.object(addon, 'TemporaryDirectory', side_effect=OSError('temporary folder unavailable')):
+            assert bpy.ops.mesh.sprotile_scan_overlay_cells(low_memory=True) == {'CANCELLED'}
+        assert [(i.col, i.row, i.kind) for i in scene.sprotile_overlay_cells] == found
+        col, row, _ = found[0]
+        np.testing.assert_array_equal(addon.overlay_thumbnail_pixels(image, cell, col, row), thumbs[0])
+        assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
+        float_image = bpy.data.images.new('Float input', width, height, float_buffer=True)
+        assert not addon.supports_byte_scan(float_image)
+        scene.sprotile_overlay_sheet = float_image
+        assert bpy.ops.mesh.sprotile_scan_overlay_cells(low_memory=True) == {'CANCELLED'}
+
+
 def write_sheet(path):
     import numpy as np
     width, height = 52, 35
@@ -353,6 +401,8 @@ run('rescan follows the same cell after insertions and falls back on removal or 
 run('helper refreshes edited image pixels', test_dirty_image_helper)
 run('mixed-alpha means and thumbnails match direct reads on a padded sheet', test_colour_and_thumbnail_match_full_resolution)
 run('cells remain usable if the preview buffer cannot be allocated', test_optional_preview_allocation)
+run('low-memory scan preserves edited packed pixels, source file, RGB, thumbnails and previous results on failure',
+    test_low_memory_matches_live_pixels)
 run('Open Sheet preserves both captures, then Use as B uses the separate grid', test_open_sheet_and_choose_one_cell)
 run('missing sheet preserves B and whole-PNG capture keeps its layout', test_cancelled_sheet_and_whole_png)
 run('a black-key sheet keeps the original PNG and base capture', test_black_key_sheet_keeps_source_png_and_base)

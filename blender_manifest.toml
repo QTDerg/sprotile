@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sprotile"
-version = "6.2.0"
+version = "6.3.0"
 name = "Sprotile"
 tagline = "Map atlas tiles and blend two textures across mesh patches"
 maintainer = "CrystalFissure"
@@ -15,4 +15,4 @@ website = "https://github.com/QTDerg/sprotile"
 tags = ["UV", "Mesh", "Material"]
 
 [permissions]
-files = "Open atlas images and save overlays beside the blend file"
+files = "Open atlases, save overlays and write temporary scan images"

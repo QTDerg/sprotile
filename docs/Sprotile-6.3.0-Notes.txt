@@ -1,0 +1,28 @@
+Sprotile 6.3.0
+Blender 4.4 or later
+
+Large overlay sheets
+
+Open Overlay Browser and choose your mesh atlas or a separate sheet.
+Use Scan with Less Memory when a large 8-bit RGBA sheet is putting
+pressure on RAM. The button appears for single sRGB and Non-Color
+images of 2048 x 2048 pixels or equivalent area, including larger
+images. The regular Scan Overlay Cells button remains the quick option.
+
+The low-memory scan uses Blender's current pixels, including unsaved
+edits to packed images. It writes a temporary uncompressed TIFF,
+approximately 64 MiB for a 4096 x 4096 sheet. The source image and
+the project's colour settings are preserved. The temporary file is
+removed after the scan reads it.
+
+Reproduce the release checks
+
+The GitHub source now includes the 67 Blender regression suites,
+their historical Sprotile fixtures and the install and upgrade checks.
+See tests/README.md for the one-version and full release commands.
+
+Install
+
+Drag Sprotile-6.3.0.zip into Blender and confirm the update. If you
+use the legacy single-file add-on, remove it in Preferences > Add-ons
+and restart Blender before installing.

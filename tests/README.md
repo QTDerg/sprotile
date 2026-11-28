@@ -1,5 +1,23 @@
 # Blender workflow checks
 
+## Run a release check from a fresh checkout
+
+Use Python 3.11 or later and an installed Blender executable. From the repository root, this command runs all 67 runtime suites on one version.
+
+```sh
+python -B tests/run_quality_suite.py --blender "/path/to/blender"
+```
+
+For an install-tested release ZIP, run the command below with Blender 4.4, 5.1 and 5.2 installed in their standard Windows locations. On other installations, supply a separate `--blender` argument for each executable. The historical source fixtures and upgrade ZIPs are included for offline use.
+
+```sh
+python -B tests/run_quality_suite.py --package
+```
+
+The runner uses isolated Blender profiles and test meshes. Per-suite logs go into `tests/results/`, and `validation.json` records the runtime results. A successful package run writes the ZIP and its installation report to `dist/`. For the Python-only tests of the release runner, use `python -B tests/check_release_pipeline.py`.
+
+## Run one workflow
+
 Run these checks in an isolated Blender process from the repository root. For example, this command starts with an empty mesh, assigns an atlas, maps a tile, applies a blend, and checks Undo and Redo.
 
 ```sh

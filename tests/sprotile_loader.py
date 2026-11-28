@@ -82,7 +82,8 @@ def release_inputs_hash(root=None):
     script, the manifest, the licence and every release-notes file. validation.json records it beside source_sha256, and package_release.py refuses to
     build if it changed, so a test or the notes can't be edited after the suite ran without running it again."""
     root = Path(root) if root is not None else Path(PACKAGE).parent
-    fixtures = sorted(path for path in (root/'tests'/'fixtures').rglob('*') if path.is_file())
+    fixtures = sorted(path for path in (root/'tests'/'fixtures').rglob('*')
+                      if path.is_file() and '__pycache__' not in path.parts)
     files = sorted((root/'tests').glob('*.py')) + fixtures \
         + [root/'build.py', root/'package_release.py', root/'blender_manifest.toml', root/'LICENSE'] \
         + [root/'upstream.json', root/'upstream'/'sprotile.py'] \
