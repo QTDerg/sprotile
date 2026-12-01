@@ -40,14 +40,12 @@ class VIEW3D_PT_sprotile_main(bpy.types.Panel):
             else:
                 col.label(text=atlas.name, icon='IMAGE_DATA')
         # Keep Close Picker available when the user leaves Edit Mode.
-        if state._preview_operator is None:
+        if not picker_is_open_in(context.area):
             if not in_edit or atlas is not None:
                 col.operator("mesh.sprotile_preview_start", text="Open Picker", icon='IMAGE_DATA')
         else:
             col.operator("mesh.sprotile_preview_stop", text="Close Picker", icon='PANEL_CLOSE')
         col.prop(scene, "sprotile_show_recent_tiles")
-        if not workspace_exists():
-            col.operator("screen.sprotile_workspace", text="Make Sprotile Workspace", icon='WORKSPACE')
 
         if not in_edit:
             layout.separator()
@@ -147,6 +145,6 @@ class VIEW3D_PT_sprotile_main(bpy.types.Panel):
 
 # Names from other Sprotile modules, used when functions run. Imported after this module's own
 # definitions so that modules which use each other can load (see __init__.py).
-from .workspace import workspace_exists
 from .hints import draw_hint
 from .tiles import get_tile_transform, is_editable_mesh, resolve_atlas_image, transform_is_default
+from .picker import picker_is_open_in

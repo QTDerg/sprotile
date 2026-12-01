@@ -281,6 +281,44 @@ def test_linked_instances_keep_overrides(path):
     assert len(obj.data.materials) == 1 and not len(bm.loops.layers.uv)
 
 
+def test_moving_project_keeps_external_images(path):
+    project = path.parent / 'Level'
+    textures = project / 'Textures'
+    textures.mkdir(parents=True)
+    atlas_path = textures / 'Étage.PNG'
+    overlay_path = textures / 'Leaf.PNG'
+    for target in (atlas_path, overlay_path):
+        target.write_bytes(path.read_bytes())
+    assert bpy.ops.wm.save_as_mainfile(filepath=str(project / 'Room.blend')) == {'FINISHED'}
+    obj = strip()
+    choose(obj, 0)
+    assert bpy.ops.mesh.sprotile_setup_atlas(filepath=str(atlas_path)) == {'FINISHED'}
+    assert bpy.ops.mesh.sprotile_load_overlay_image(filepath='//Textures/Leaf.PNG', as_sheet=True) == {'FINISHED'}
+    for name in (atlas_path.name, overlay_path.name):
+        assert bpy.data.images[name].filepath.startswith('//')
+    assert bpy.ops.wm.save_mainfile() == {'FINISHED'}
+    moved = project.with_name('Moved Level')
+    project.rename(moved)
+    assert bpy.ops.wm.open_mainfile(filepath=str(moved / 'Room.blend')) == {'FINISHED'}
+    for name in (atlas_path.name, overlay_path.name):
+        image = bpy.data.images[name]
+        assert tuple(image.size) == (128, 64)
+        assert Path(bpy.path.abspath(image.filepath)).resolve() == moved / 'Textures' / name
+    # An existing shared image keeps its path, even if the user's preference changes.
+    prefs = bpy.context.preferences.filepaths
+    old_preference = prefs.use_relative_paths
+    try:
+        prefs.use_relative_paths = False
+        image = bpy.data.images[atlas_path.name]
+        assert addon.load_project_image(bpy.path.abspath(image.filepath)) == image
+        assert image.filepath.startswith('//')
+        absolute = addon.load_project_image(str(path))
+        # Prior checks may already have loaded this file with an absolute path.
+        assert Path(absolute.filepath).is_absolute()
+    finally:
+        prefs.use_relative_paths = old_preference
+
+
 if __name__ == '__main__':
     results = []
     with tempfile.TemporaryDirectory() as folder:
@@ -295,7 +333,7 @@ if __name__ == '__main__':
         for test in (test_failed_setup, test_first_tile, test_repeat_mixed_selection, test_setup_undo_redo,
                      test_linked_instances_keep_overrides, test_practice_atlas, test_setup_uses_existing_render_uv,
                      test_setup_restores_active_uv_on_failure, test_practice_uv_switch_undo_redo,
-                     test_setup_reuses_only_compatible_atlas_materials):
+                     test_setup_reuses_only_compatible_atlas_materials, test_moving_project_keeps_external_images):
             try:
                 test(path)
             except Exception:

@@ -5,8 +5,8 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatVect
                        IntVectorProperty, PointerProperty, StringProperty)
 
 # Keep the original Python entry points available to scripts that browse an atlas.
-from .overlay_scan import (OVERLAY_THUMBNAIL_READ_LIMIT, classify_colour, image_origin, overlay_cells,
-                           overlay_thumbnail_pixels, scan_key, scan_overlay_cells, supports_byte_scan)
+from .overlay_scan import (OVERLAY_THUMBNAIL_READ_LIMIT, byte_scan_available, classify_colour, image_origin,
+                           overlay_cells, overlay_thumbnail_pixels, scan_key, scan_overlay_cells, supports_byte_scan)
 
 OVERLAY_KINDS = [('grass', 'Grass', 'Green, olive and yellow-green fringes'),
                  ('snow', 'Snow', 'White, pale blue or pale violet cells'),
@@ -225,7 +225,7 @@ class VIEW3D_PT_sprotile_overlay_browser(bpy.types.Panel):
         current = scan_matches(scene, image)
         layout.operator('mesh.sprotile_scan_overlay_cells', text='Rescan Overlay Cells' if current else 'Scan Overlay Cells',
                         icon='FILE_REFRESH' if current else 'VIEWZOOM')
-        if image.size[0] * image.size[1] >= 2048**2 and supports_byte_scan(image):
+        if image.size[0] * image.size[1] >= 2048**2 and byte_scan_available(image):
             layout.operator('mesh.sprotile_scan_overlay_cells', text='Scan with Less Memory').low_memory = True
         if not current:
             draw_hint(layout, 'Rescan to use the current source and image settings.' if same_scan_grid(scene, image)

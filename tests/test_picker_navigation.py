@@ -73,8 +73,43 @@ def gestures():
                     assert (p.zoom<1 if invert else p.zoom>1),(kind,ctrl,invert,p.zoom)
 
 
+def move_picker_between_viewports():
+    start = addon.MESH_OT_sprotile_preview_start
+    first, second = object(), object()
+    image = bpy.data.images.new('Picker transfer', 64, 64)
+    old, new = preview(), preview()
+    old.area, new.area = first, second
+    addon.set_preview_image(old, scene, image)
+    old.zoom, old.offset_x, old.offset_y = 3., 37., -12.
+    old.panel_drag = object()
+    helper = SimpleNamespace(report=lambda *args: None)
+
+    def invoke(_mode):
+        assert old.stop_requested and old.panel_drag is None
+        assert addon._preview_operator is None
+        addon.set_preview_image(new, scene, image)
+        addon._preview_operator = new
+        return {'RUNNING_MODAL'}
+
+    try:
+        addon._preview_operator = old
+        # Background Blender has no interactive modal event loop.
+        ops = SimpleNamespace(mesh=SimpleNamespace(sprotile_preview_helper=invoke))
+        with patch.object(sys.modules[cls.__module__], 'bpy', SimpleNamespace(ops=ops)):
+            assert start.execute(helper, SimpleNamespace(area=second)) == {'FINISHED'}
+        cls.finish(old)
+        assert addon._preview_operator is new
+        assert (new.zoom, new.offset_x, new.offset_y) == (3., 37., -12.)
+        assert start.execute(helper, SimpleNamespace(area=second)) == {'CANCELLED'}
+        assert addon.MESH_OT_sprotile_preview_stop.execute(helper, None) == {'FINISHED'}
+        assert new.stop_requested and addon._preview_operator is None
+    finally:
+        addon._preview_operator = None
+        bpy.data.images.remove(image)
+
+
 results=[]
-for check in (zoom_at_pointer,gutters,limits,gestures):
+for check in (zoom_at_pointer,gutters,limits,gestures,move_picker_between_viewports):
     try:
         check()
         results.append(dict(name=check.__name__,passed=True))

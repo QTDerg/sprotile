@@ -8,13 +8,13 @@ import zipfile
 
 
 def build(root, output_directory=None):
-    manifest = root/'blender_manifest.toml'
+    source = root/'sprotile'
+    manifest = source/'blender_manifest.toml'
     with manifest.open('rb') as stream:
         version = tomllib.load(stream)['version']
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
         raise ValueError(f'Expected a three-part extension version, got {version!r}')
 
-    source = root/'sprotile'
     if not (source/'__init__.py').is_file():
         raise FileNotFoundError(source/'__init__.py')
     notes = root/'docs'/f'Sprotile-{version}-Notes.txt'

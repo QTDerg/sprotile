@@ -1,4 +1,4 @@
-"""Quick start tasks, the sidebar feature toggles and the Sprotile workspace button."""
+"""Quick start tasks, the sidebar feature toggles and the Picker entry point."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -174,19 +174,28 @@ def test_prefs_helper_is_safe_without_an_installed_addon():
     assert addon.feature_enabled(bpy.context,'show_blends') is True
     assert issubclass(addon.SprotilePreferences,bpy.types.AddonPreferences) and addon.SprotilePreferences.bl_idname
 
-def test_workspace_button_only_without_a_sprotile_workspace():
-    layout=Layout();scene=bpy.context.scene
-    ctx=SimpleNamespace(scene=scene,active_object=None)
-    existing=bpy.data.workspaces.get('Sprotile')
-    if existing is not None:bpy.data.workspaces.remove(existing)
-    addon.VIEW3D_PT_sprotile_main.draw(SimpleNamespace(layout=layout),ctx)
-    assert 'screen.sprotile_workspace' in [n for n,_k in layout.ops]
-    assert hasattr(bpy.types,'SCREEN_OT_sprotile_workspace')
+def test_map_tiles_sidebar_opens_picker_without_workspace_button():
+    layout = Layout()
+    context = SimpleNamespace(scene=bpy.context.scene, active_object=None, area=object())
+    addon.VIEW3D_PT_sprotile_main.draw(SimpleNamespace(layout=layout), context)
+    buttons = {name: kwargs.get('text') for name, kwargs in layout.ops}
+    assert buttons.get('mesh.sprotile_preview_start') == 'Open Picker'
+    assert 'screen.sprotile_workspace' not in buttons
+    assert not hasattr(bpy.types, 'SCREEN_OT_sprotile_workspace')
+
+def test_picker_button_follows_viewport():
+    here, other = object(), object()
+    context = SimpleNamespace(scene=bpy.context.scene, active_object=None, area=here)
+    for owner, operator in ((here, 'stop'), (other, 'start')):
+        layout = Layout()
+        with patch.object(addon, '_preview_operator', SimpleNamespace(area=owner)):
+            addon.VIEW3D_PT_sprotile_main.draw(SimpleNamespace(layout=layout), context)
+        assert [name for name, args in layout.ops] == ['mesh.sprotile_preview_' + operator]
 
 results=[]
 for test in (test_tasks_set_new_blend_settings,test_custom_keeps_full_layout_and_tasks_use_advanced,test_paint_tasks_have_their_own_button,
              test_preferences_hide_paths_and_overlays,test_panel_polls_follow_preferences,test_prefs_helper_is_safe_without_an_installed_addon,
-             test_workspace_button_only_without_a_sprotile_workspace,test_task_switch_places_the_selected_kind_of_blend,
+             test_map_tiles_sidebar_opens_picker_without_workspace_button,test_picker_button_follows_viewport,test_task_switch_places_the_selected_kind_of_blend,
              test_paint_b_remains_available_with_separate_material_setting,
              test_copy_and_preset_load_expose_apply_after_brush_tasks,
              test_brush_tasks_only_request_the_tile_they_use):

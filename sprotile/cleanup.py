@@ -21,22 +21,7 @@ def force_cleanup():
         except (ValueError,ReferenceError):pass
         state._corner_draw_handle=None
 
-    if state._preview_operator is not None:
-        try:
-            state._preview_operator.stop_requested = True
-            state._preview_operator.draw_handle = None
-            state._preview_operator.view_key = None
-            state._preview_operator.grid_batch = None
-        except Exception:
-            pass
-        state._preview_operator = None
-
-    if state._preview_draw_handle is not None:
-        try:
-            bpy.types.SpaceView3D.draw_handler_remove(state._preview_draw_handle, 'WINDOW')
-        except Exception:
-            pass
-        state._preview_draw_handle = None
+    close_picker()
 
     for operator in list(_active_brush_operators):
         try:
@@ -81,3 +66,4 @@ from .presets import clear_preset_previews, process_clipboard_previews
 from .blend_list import _draw_cache
 from .overlay_scan import _scan_cache, clear_overlay_thumbnail_cache
 from .brush import forget_occluders
+from .picker import close_picker

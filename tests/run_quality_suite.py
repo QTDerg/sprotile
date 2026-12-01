@@ -149,7 +149,6 @@ def check_package(executable, version, scratch, archive, validation):
     sandbox, work = make_sandbox(scratch)
     try:
         (work/'validation.json').write_text(json.dumps(validation), encoding='utf-8')
-        shutil.copy2(ROOT/'blender_manifest.toml', work/'blender_manifest.toml')
         backups = sorted((ROOT/'backups').glob('Sprotile-*.zip'), key=zip_version)
         legacy = [path for path in backups if not is_extension_zip(path)]
         previous = [path for path in backups if is_extension_zip(path)]

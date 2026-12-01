@@ -1,4 +1,5 @@
 """Soften B into an RGBA overlay, and prepare shared blends for Unreal's UV order."""
+import errno
 import json
 import os
 import sys
@@ -6,6 +7,7 @@ import tempfile
 import traceback
 from array import array
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_shared_blend as t
@@ -84,6 +86,27 @@ def test_overlay_speed_and_texels():
         ' / '.join(f'{timings[s]:.0f}' for s in (1, 2, 4)) + ' ms.'
 
 
+def test_grid_overlay_keeps_source_texels():
+    scene = bpy.context.scene
+    atlas = bpy.data.images.load(str(addon.PRACTICE_ATLAS), check_existing=True)
+    scene.sprotile_tile_size = 64
+    scene.sprotile_tile_mode = 'FULL'
+    scene.sprotile_active_col = scene.sprotile_active_row = 0
+    scene.sprotile_use_uv_inset = True
+    scene.sprotile_uv_inset_px = .25
+    addon.capture_blend_tile(scene, 'B', atlas)
+    tile = addon.validated_blend_tile(scene.sprotile_blend_b)
+    for w, h, angle, expected in ((64, 64, 0, (64, 64)), (64, 32, 0, (64, 32)),
+                                  (64, 32, 90, (32, 64))):
+        grid = dict(tile, width_px=w, height_px=h, rotation=angle)
+        overlay = addon.make_overlay_image(grid, scale=2)
+        assert tuple(overlay.size) == tuple(n * 2 for n in expected)
+        without_inset = addon.make_overlay_image(dict(grid, inset_px=0.), scale=2)
+        assert without_inset == overlay
+    sampled = dict(tile, is_sampled=True, sample_uv=(.125, 0., .25, 0., .25, .25))
+    assert tuple(addon.make_overlay_image(sampled, scale=1).size) == (24, 16)
+
+
 def test_make_overlay_packed_then_reused():
     obj, bm, atlas, mat = setup()
     scene = bpy.context.scene
@@ -135,6 +158,33 @@ def test_saved_blend_writes_png_and_applies():
     assert [sampler.image for sampler in bank.values()] == [image]
     assert use_b.image == image
     return 'A saved .blend writes the overlay PNG beside it, and the overlay applies as a shared overlay.'
+
+
+def test_read_only_project_packs_overlay_then_materialises_after_save_as():
+    _obj, _bm, atlas, _mat = setup()
+    t.leave()
+    with tempfile.TemporaryDirectory() as directory:
+        folder = Path(directory)
+        bpy.ops.wm.save_as_mainfile(filepath=str(folder/'original.blend'))
+        scene = bpy.context.scene
+        t.capture(atlas, 0, 1)
+        with patch.object(os, 'makedirs', side_effect=OSError(errno.EROFS, 'Read-only file system')):
+            assert bpy.ops.mesh.sprotile_make_overlay(shape='ROUND', seed=79) == {'FINISHED'}
+            image = scene.sprotile_blend_b.image
+            assert image.packed_file is not None and not image.filepath_raw
+            centre, corner = rgba(image, 64, 64), rgba(image, 0, 0)
+            assert centre[1] > .7 and centre[3] > .99 and corner[3] < .01
+            assert bpy.ops.mesh.sprotile_make_overlay(shape='ROUND', seed=79) == {'FINISHED'}
+            assert scene.sprotile_blend_b.image == image and image.packed_file is not None
+        assert not (folder/addon.OVERLAY_FOLDER).exists()
+        destination = folder/'writable'
+        destination.mkdir()
+        bpy.ops.wm.save_as_mainfile(filepath=str(destination/'copy.blend'))
+        assert bpy.ops.mesh.sprotile_make_overlay(shape='ROUND', seed=79) == {'FINISHED'}
+        assert scene.sprotile_blend_b.image == image and image.packed_file is None
+        output = Path(bpy.path.abspath(image.filepath_raw))
+        assert output.parent == destination/addon.OVERLAY_FOLDER and output.is_file()
+    return 'A read-only project can use a packed overlay, then write the same PNG in a writable location.'
 
 
 def test_unreal_report_and_reorder():
@@ -365,8 +415,8 @@ def test_prepare_recovers_joined_mesh_and_protects_user_edge():
 
 
 results = []
-for test in (test_alpha_shapes, test_overlay_speed_and_texels, test_make_overlay_packed_then_reused,
-             test_saved_blend_writes_png_and_applies,
+for test in (test_alpha_shapes, test_overlay_speed_and_texels, test_grid_overlay_keeps_source_texels, test_make_overlay_packed_then_reused,
+             test_saved_blend_writes_png_and_applies, test_read_only_project_packs_overlay_then_materialises_after_save_as,
              test_unreal_report_and_reorder, test_unreal_limits, test_soften_keeps_each_source,
              test_prepare_skips_user_maps, test_prepare_keeps_uv_editor_settings,
              test_prepare_recovers_joined_mesh_and_protects_user_edge, test_overlay_png_collision):

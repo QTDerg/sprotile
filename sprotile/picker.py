@@ -126,6 +126,37 @@ def remember_preview_view(preview):
         _preview_views[key] = (preview.zoom, preview.offset_x, preview.offset_y)
 
 
+def picker_is_open_in(area):
+    preview = state._preview_operator
+    try:
+        return preview is not None and preview.area == area
+    except ReferenceError:
+        return False
+
+
+def close_picker():
+    """Release the picker immediately, even if its window no longer delivers modal events."""
+    preview = state._preview_operator
+    if preview is not None:
+        try:
+            preview.stop_requested = True
+            remember_preview_view(preview)
+            preview.grid_batch = None
+            preview.panel_drag = None
+            preview.image = None
+        except ReferenceError:
+            pass  # Blender already discarded the operator when its window closed.
+        state._preview_operator = None
+    handle = state._preview_draw_handle
+    if handle is not None:
+        try:
+            bpy.types.SpaceView3D.draw_handler_remove(handle, 'WINDOW')
+        except (ValueError, ReferenceError):
+            pass
+        state._preview_draw_handle = None
+    tag_redraw_view3d()
+
+
 def set_preview_image(preview, scene, image):
     width, height = image_size(image)
     key = (scene.session_uid, image.session_uid, width, height) if image is not None else None
@@ -209,7 +240,6 @@ class MESH_OT_sprotile_preview_helper(bpy.types.Operator):
         self.atlas_height = 0
         self.last_click_time = 0.0
         self.last_click_tile = (-1, -1)
-        self.draw_handle = None
 
         # View state lives on the operator, not on the Scene: writing Scene
         # properties on every scroll/pan event dirtied the file and fought
@@ -222,10 +252,9 @@ class MESH_OT_sprotile_preview_helper(bpy.types.Operator):
         self.grid_batch = None
         set_preview_image(self, context.scene, resolve_atlas_image(context.active_object))
 
-        self.draw_handle = bpy.types.SpaceView3D.draw_handler_add(
+        state._preview_draw_handle = bpy.types.SpaceView3D.draw_handler_add(
             self.draw_callback, (), 'WINDOW', 'POST_PIXEL'
         )
-        state._preview_draw_handle = self.draw_handle
         state._preview_operator = self
 
         context.window_manager.modal_handler_add(self)
@@ -233,22 +262,9 @@ class MESH_OT_sprotile_preview_helper(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def finish(self, context=None):
-        remember_preview_view(self)
-        self.grid_batch = None
-        self.grid_key = None
-        if getattr(self, 'draw_handle', None) is not None:
-            try:
-                bpy.types.SpaceView3D.draw_handler_remove(self.draw_handle, 'WINDOW')
-            except Exception:
-                pass
-            if state._preview_draw_handle is self.draw_handle:
-                state._preview_draw_handle = None
-            self.draw_handle = None
+        # A late cancel from a previous viewport must leave the new picker alone.
         if state._preview_operator is self:
-            state._preview_operator = None
-        self.panel_drag = None
-        self.image = None
-        tag_redraw_view3d()
+            close_picker()
 
     def cancel(self, context):
         # Called by Blender whenever the modal operator is torn down for us.
@@ -1249,7 +1265,7 @@ class MESH_OT_sprotile_focus_atlas(bpy.types.Operator):
                 raise ValueError('The atlas image has no pixel data')
         except ValueError as error:
             self.report({'WARNING'},str(error));return {'CANCELLED'}
-        if state._preview_operator is None:
+        if not picker_is_open_in(context.area):
             bpy.ops.mesh.sprotile_preview_start('INVOKE_DEFAULT')
         preview = state._preview_operator
         if preview is None or preview.area != context.area:
@@ -1278,15 +1294,13 @@ class MESH_OT_sprotile_preview_start(bpy.types.Operator):
         return context.area is not None and context.area.type == 'VIEW_3D'
 
     def execute(self, context):
-        if state._preview_operator is not None:
-            # Stale global from a run that died without cleanup - reset it so
-            # the picker is not locked out for the rest of the session.
-            if area_is_alive(getattr(state._preview_operator, 'area', None)):
-                self.report({'INFO'}, "The Sprotile preview is already open in another viewport")
-                return {'CANCELLED'}
-            force_cleanup()
-        bpy.ops.mesh.sprotile_preview_helper('INVOKE_DEFAULT')
-        return {'FINISHED'}
+        if picker_is_open_in(context.area):
+            self.report({'INFO'}, "The Picker is already open in this viewport")
+            return {'CANCELLED'}
+        if state._preview_operator is not None or state._preview_draw_handle is not None:
+            close_picker()
+        result = bpy.ops.mesh.sprotile_preview_helper('INVOKE_DEFAULT')
+        return {'FINISHED'} if 'RUNNING_MODAL' in result else {'CANCELLED'}
 
 
 class MESH_OT_sprotile_preview_stop(bpy.types.Operator):
@@ -1295,15 +1309,7 @@ class MESH_OT_sprotile_preview_stop(bpy.types.Operator):
     bl_label = "Close Picker"
 
     def execute(self, context):
-        if state._preview_operator is not None:
-            state._preview_operator.stop_requested = True
-            # If the modal no longer receives events (its area went away) it
-            # will never see the flag - tear it down directly.
-            if not area_is_alive(getattr(state._preview_operator, 'area', None)):
-                force_cleanup()
-        else:
-            force_cleanup()
-        tag_redraw_view3d()
+        close_picker()
         return {'FINISHED'}
 
 
@@ -1325,4 +1331,3 @@ from .blend_settings import SHARED_MATERIAL_TAG, SHARED_PATCH_ID
 from .blend_plan import validated_blend_tile
 from .blend_recipes import copy_blend_to_scene, sample_uv_bounds
 from .blend_ops import reset_preview_interaction
-from .cleanup import force_cleanup

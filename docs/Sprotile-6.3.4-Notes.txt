@@ -1,0 +1,22 @@
+Sprotile 6.3.4
+Blender 4.4 or later
+
+INSTALLATION
+The extension manifest now sits beside the add-on entry point, so Blender
+can find both files when it extracts a ZIP. If you saw "module loaded with
+no associated file" after installing an older GitHub source ZIP, restart
+Blender and install the named Sprotile ZIP from the release assets.
+
+PICKER
+Removed the workspace creation command from Map Tiles and F3 search.
+Choose Open Picker in the Sprotile sidebar to select and map atlas tiles.
+Opening the Picker from another viewport moves it there with its atlas zoom and pan.
+
+OVERLAYS
+Soften B packs its output when the project folder is read-only. A
+grid tile keeps its full pixel dimensions when softened with a UV inset. The
+low-memory scan appears on Blender builds with the OpenImageIO decoder.
+
+ATLAS FILES
+New external atlases and overlay sheets follow Blender’s Relative Paths preference
+for saved projects. Keep the textures with the project when moving it.

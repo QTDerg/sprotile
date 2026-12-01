@@ -9,7 +9,7 @@ from bpy.props import BoolProperty, StringProperty
 from .blend_settings import BLEND_ORIGINAL_MATERIAL, SHARED_PATCH_ID
 from .blend_shader import shared_atlas_node
 from .blend_storage import check_atlas_reads_render_map, face_is_blended, render_uv_name
-from .core import MATERIALS_ALWAYS_USE_NODES
+from .core import IMAGE_PATH_OPTIONS, MATERIALS_ALWAYS_USE_NODES, load_project_image
 from .draw import tag_redraw_view3d
 from .tiles import atlas_for_material_index, edit_mesh_objects, image_size, is_editable_mesh
 
@@ -123,7 +123,7 @@ class MESH_OT_sprotile_setup_atlas(bpy.types.Operator):
     bl_label = 'Set Up Atlas'
     bl_options = {'REGISTER', 'UNDO'}
 
-    filepath: StringProperty(subtype='FILE_PATH', options={'SKIP_SAVE'})
+    filepath: StringProperty(subtype='FILE_PATH', options=IMAGE_PATH_OPTIONS)
     practice: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
     filter_glob: StringProperty(default='*.png;*.jpg;*.jpeg;*.tga;*.bmp;*.tif;*.tiff;*.webp;*.exr',
                                 options={'HIDDEN'})
@@ -167,7 +167,10 @@ class MESH_OT_sprotile_setup_atlas(bpy.types.Operator):
             if not path.is_file():
                 raise ValueError('Choose an atlas image file')
             existing = {item.as_pointer() for item in bpy.data.images}
-            image = bpy.data.images.load(str(path), check_existing=True)
+            if self.practice:
+                image = bpy.data.images.load(str(path), check_existing=True)
+            else:
+                image = load_project_image(self.filepath)
             if min(image_size(image)) <= 0:
                 raise ValueError('Blender could not read pixels from that image')
             if self.practice and not image.packed_file:

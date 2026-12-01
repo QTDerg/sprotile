@@ -1,8 +1,6 @@
 # Sprotile guide
 
-Open the **Sprotile** tab in the 3D Viewport sidebar with **N**. Most workflows start with a mesh in Edit Mode. Use **Material Preview** to see textures and blends.
-
-![Blender in Edit Mode with the atlas picker on the left, a tiled courtyard with two selected faces in the centre, and Sprotile’s Map Tiles panel on the right.](images/sprotile-picker.png)
+Press **N** in your current 3D Viewport and choose **Sprotile > Map Tiles > Open Picker** to pick tiles directly over the mesh. Most workflows start in Edit Mode. Use **Material Preview** to see textures and blends.
 
 ## Put brick and a leaf on a cube
 
@@ -11,7 +9,7 @@ Start with Blender’s default cube. You’ll map a brick tile to every face, th
 ![The practice atlas has three square tiles. Moss is on the left, brick in the middle, and a leaf on transparent pixels on the right.](../sprotile/assets/practice-atlas.png)
 
 1. With the cube selected, press **Tab**, then **3** on the number row for Face Select. Press **A** over the mesh to select all six faces.
-2. Press **N**, open **Sprotile > Map Tiles**, and click **Use Practice Atlas**. Click **Open Picker**. You should see the three tiles above.
+2. Press **N**, open **Sprotile > Map Tiles**, and click **Use Practice Atlas**. Click **Open Picker** to see the three tiles inside this 3D Viewport. If you switch workspaces or split the view, **Open Picker** moves it to the viewport you’re using.
 3. Click the middle **brick** tile, then click **Map Per Face**. Switch to **Material Preview**. Every side of the cube should now show a full brick tile.
 4. Open **Texture Blend** and choose **Overlay cell** under **Quick start**. With brick still selected in the picker, click **Capture A**. A is the background that will show through the leaf.
 5. In **Overlay Browser**, choose **Mesh Atlas** and click **Scan Overlay Cells**. The leaf is the only result, at column 2, row 0. Click **Use as B**.
@@ -97,9 +95,9 @@ Under **Patch Fit**, choose how the projected outline fills the tile. If adjacen
 
 ![The Separate Sheet browser showing a selected overlay cell and its checkerboard preview.](images/overlay-sheet.png)
 
-**Scan with Less Memory** appears below the regular scan button for single 8-bit RGBA images of at least 4,194,304 pixels (for example, 2048 × 2048). It supports sRGB and Non-Color images with **View as Render** switched off. Use it when RAM is tight. Blender writes a temporary uncompressed TIFF from the current pixels, including unsaved paint edits. Allow about 64 MiB of temporary disk space for a 4096 × 4096 sheet. The file is removed after reading. Both buttons use the same cell grid, filter and thumbnail rules.
+**Scan with Less Memory** appears below the regular scan button on Blender builds with OpenImageIO, for single 8-bit RGBA images of at least 4,194,304 pixels (for example, 2048 × 2048). It supports sRGB and Non-Color images with **View as Render** switched off. Use it when RAM is tight. Blender writes a temporary uncompressed TIFF from the current pixels, including unsaved paint edits. Allow about 64 MiB of temporary disk space for a 4096 × 4096 sheet. The file is removed after reading. Both buttons use the same cell grid, filter and thumbnail rules.
 
-For a single cutout that fills a PNG, choose **Open PNG as B**. **Soften B** generates a soft edge from a captured tile. For artwork with a pure black background, the PNG file selector also offers **Pure black key**.
+For a single cutout that fills a PNG, choose **Open PNG as B**. **Soften B** generates a soft edge from a captured tile. If Blender cannot write beside the project, Sprotile packs the overlay into the project. To get a separate PNG, save the project in a writable folder and run **Soften B** again with the same settings. For artwork with a pure black background, the PNG file selector also offers **Pure black key**.
 
 Scan again after painting or reloading the sheet. Replacing its source file, changing **Alpha Mode** or changing **Color Space** also requires a fresh scan before **Use as B** becomes available. Saved scans from 6.3.1 and earlier need one rescan. Your selected coordinates stay selected if the cell still matches the filter. Rescanning refreshes the A and B thumbnails that use this image, including captures in other scenes.
 

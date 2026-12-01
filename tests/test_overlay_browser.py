@@ -4,6 +4,7 @@ import sys
 import tempfile
 import traceback
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import bpy
@@ -287,6 +288,34 @@ def write_sheet(path):
     bpy.data.images.remove(image)
 
 
+def test_scan_panel_with_and_without_optional_decoder():
+    scene, small_image = setup()
+    large_image = bpy.data.images.new('Large byte sheet', 2048, 2048, alpha=True)
+    scene.sprotile_blend_a.image = large_image
+    assert addon.supports_byte_scan(large_image)
+    panel = addon.VIEW3D_PT_sprotile_overlay_browser
+
+    def scan_buttons():
+        layout = MagicMock()
+        panel.draw(SimpleNamespace(layout=layout), bpy.context)
+        return [call.kwargs['text'] for call in layout.operator.call_args_list]
+
+    with patch.object(addon, '_byte_scan_decoder', return_value=object()):
+        assert 'Scan with Less Memory' in scan_buttons()
+    addon._byte_scan_decoder.cache_clear()
+    try:
+        with patch.dict(sys.modules, {'OpenImageIO': None}):
+            buttons = scan_buttons()
+            assert 'Scan Overlay Cells' in buttons and 'Scan with Less Memory' not in buttons
+            scene.sprotile_blend_a.image = small_image
+            assert bpy.ops.mesh.sprotile_scan_overlay_cells(low_memory=True) == {'CANCELLED'}
+            assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+            assert len(scene.sprotile_overlay_cells) == 2
+    finally:
+        addon._byte_scan_decoder.cache_clear()
+        bpy.data.images.remove(large_image)
+
+
 def tile_state(record):
     return tuple(tuple(record.sample_uv) if field == 'sample_uv' else getattr(record, field)
                  for field in addon.BLEND_TILE_FIELDS)
@@ -492,6 +521,7 @@ run('mixed-alpha means and thumbnails match direct reads on a padded sheet', tes
 run('cells remain usable if the preview buffer cannot be allocated', test_optional_preview_allocation)
 run('low-memory scan preserves edited packed pixels, source file, RGB, thumbnails and previous results on failure',
     test_low_memory_matches_live_pixels)
+run('standard scan stays available without the optional decoder', test_scan_panel_with_and_without_optional_decoder)
 run('Open Sheet preserves both captures, then Use as B uses the separate grid', test_open_sheet_and_choose_one_cell)
 run('missing sheet preserves B and whole-PNG capture keeps its layout', test_cancelled_sheet_and_whole_png)
 run('a black-key sheet keeps the original PNG and base capture', test_black_key_sheet_keeps_source_png_and_base)

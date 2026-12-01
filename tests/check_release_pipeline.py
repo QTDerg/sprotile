@@ -36,14 +36,14 @@ class ReleaseTests(unittest.TestCase):
         for path, data in self.prior.items():
             path.write_bytes(data)
 
-        manifest = self.root/'blender_manifest.toml'
+        self.source = self.root/'sprotile'/'__init__.py'
+        self.source.parent.mkdir()
+        manifest = self.source.with_name('blender_manifest.toml')
         manifest.write_text('version = "6.0.0"\nblender_version_min = "4.4.0"\n', encoding='utf-8')
         self.notes = self.root/'docs'/'Sprotile-6.0.0-Notes.txt'
         self.notes.parent.mkdir()
         self.notes.write_bytes(b'6.0 release notes')
         (self.root/'LICENSE').write_bytes(b'license')
-        self.source = self.root/'sprotile'/'__init__.py'
-        self.source.parent.mkdir()
         self.source.write_bytes(b'add-on source')
         self.atlas = self.source.parent/'assets'/'practice-atlas.png'
         self.atlas.parent.mkdir()
@@ -97,7 +97,7 @@ class ReleaseTests(unittest.TestCase):
     def test_public_checkout_build_matches_candidate_bytes_with_other_timestamps(self):
         public = self.root/'public'
         build_script = Path(package.__file__).with_name('build.py')
-        for path in [self.root/'blender_manifest.toml', self.root/'LICENSE', self.notes, self.source, self.atlas]:
+        for path in [package.MANIFEST, self.root/'LICENSE', self.notes, self.source, self.atlas]:
             copy = public/path.relative_to(self.root)
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, copy)

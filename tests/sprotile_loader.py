@@ -85,7 +85,7 @@ def release_inputs_hash(root=None):
     fixtures = sorted(path for path in (root/'tests'/'fixtures').rglob('*')
                       if path.is_file() and '__pycache__' not in path.parts)
     files = sorted((root/'tests').glob('*.py')) + fixtures \
-        + [root/'build.py', root/'package_release.py', root/'blender_manifest.toml', root/'LICENSE'] \
+        + [root/'build.py', root/'package_release.py', root/'sprotile'/'blender_manifest.toml', root/'LICENSE'] \
         + [root/'upstream.json', root/'upstream'/'sprotile.py'] \
         + sorted((root/'backups').glob('Sprotile-*.zip')) \
         + sorted((root/'docs').glob('Sprotile-*-Notes.txt'))

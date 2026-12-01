@@ -5,6 +5,22 @@ import bpy
 import bmesh
 
 
+# Blender 5.x requires a flag to accept // paths on a file selector property.
+IMAGE_PATH_OPTIONS = {'SKIP_SAVE'}
+if 'is_path_supports_blend_relative' in bpy.types.StringProperty.bl_rna.properties:
+    IMAGE_PATH_OPTIONS.add('PATH_SUPPORTS_BLEND_RELATIVE')
+
+
+def load_project_image(filepath):
+    """Let new image references follow Blender's path preference and keep reused images as authored."""
+    if bpy.data.filepath and bpy.context.preferences.filepaths.use_relative_paths:
+        try:
+            filepath = bpy.path.relpath(filepath)
+        except ValueError:
+            pass  # Windows paths on different drives have no relative spelling.
+    return bpy.data.images.load(filepath, check_existing=True)
+
+
 def prefs(context=None):
     """This add-on's preferences, or None when they are not available (the package is not an installed
     add-on, as in the tests, or Blender has no preferences yet). Extensions load as bl_ext.<repo>.sprotile,

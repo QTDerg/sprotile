@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT/'tests'))
 from sprotile_loader import PACKAGE, release_inputs_hash, source_hash  # noqa: E402
 
-MANIFEST = ROOT/'blender_manifest.toml'
+MANIFEST = PACKAGE/'blender_manifest.toml'
 REQUIRED_BLENDERS = ('4.4', '5.1', '5.2')
 
 

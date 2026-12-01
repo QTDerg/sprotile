@@ -1,6 +1,7 @@
 """Read complete atlas cells in picker order and classify those that mix clear and solid texels."""
 
 from collections import OrderedDict
+from functools import cache
 from hashlib import blake2s
 from math import isqrt
 from os.path import normpath
@@ -70,15 +71,27 @@ def supports_byte_scan(image):
             and image.colorspace_settings.name in {'sRGB', 'Non-Color'})
 
 
+@cache
+def _byte_scan_decoder():
+    try:
+        import OpenImageIO
+    except (ImportError, OSError):
+        return None
+    return OpenImageIO
+
+
+def byte_scan_available(image):
+    return supports_byte_scan(image) and _byte_scan_decoder() is not None
+
+
 def read_byte_pixels(image, width, height):
     """Snapshot the live buffer, including unsaved edits. Keep the decoded array in native bytes."""
     if not supports_byte_scan(image):
         raise ValueError('Low-memory scanning needs a single 8-bit RGBA image in sRGB or Non-Color')
+    oiio = _byte_scan_decoder()
+    if oiio is None:
+        raise ValueError('This Blender build lacks OpenImageIO. Use Scan Overlay Cells')
     import bpy
-    try:
-        import OpenImageIO as oiio
-    except ImportError as error:
-        raise ValueError('This Blender build lacks OpenImageIO. Use Scan Overlay Cells') from error
     with TemporaryDirectory(prefix='sprotile-scan-') as directory:
         path = str(Path(directory) / 'sheet.tif')
         # PNG encoding itself can allocate a full float buffer. An uncompressed

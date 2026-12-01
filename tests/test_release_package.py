@@ -24,7 +24,8 @@ version = validation['version']
 archive = Path(os.environ.get('SPROTILE_PACKAGE', str(ROOT/f'dist/Sprotile-{version}.zip')))
 sources = {path.name: path.read_bytes() for path in source_files(ROOT/'sprotile')}
 sources['assets/practice-atlas.png'] = (ROOT/'sprotile/assets/practice-atlas.png').read_bytes()
-manifest = tomllib.loads((ROOT/'blender_manifest.toml').read_text(encoding='utf-8'))
+manifest_path = ROOT/'sprotile'/'blender_manifest.toml'
+manifest = tomllib.loads(manifest_path.read_text(encoding='utf-8'))
 MODULE = 'bl_ext.user_default.sprotile'
 results = []
 
@@ -155,6 +156,7 @@ def _():
     for panel in ('VIEW3D_PT_sprotile_main', 'VIEW3D_PT_sprotile_blend', 'VIEW3D_PT_sprotile_presets'):
         assert getattr(bpy.types, panel).__module__.startswith(MODULE + '.'), panel
     assert getattr(bpy.types, 'VIEW3D_PT_atlas_mapper', None) is None
+    assert not hasattr(bpy.types, 'SCREEN_OT_sprotile_workspace')
 
 
 @check('disable and uninstall leave nothing behind')
@@ -193,6 +195,7 @@ def _():
     # Every class comes from the new modules, and the scene keeps its setting.
     assert bpy.types.VIEW3D_PT_sprotile_main.__module__ == MODULE + '.panel'
     assert bpy.types.VIEW3D_PT_sprotile_main is sys.modules[MODULE + '.panel'].VIEW3D_PT_sprotile_main
+    assert not hasattr(bpy.types, 'SCREEN_OT_sprotile_workspace')
     assert scene.sprotile_tile_size == 32
     addon_utils.disable(MODULE, default_set=True)
     assert uninstall_extension() == {'FINISHED'}
@@ -247,6 +250,24 @@ def _():
 @check('original upstream 5.3 is preserved until removed, then the Extension installs cleanly')
 def _():
     check_legacy_upgrade(UPSTREAM, (5, 3), remove_first=True)
+
+
+@check('the GitHub source ZIP installs and enables the Extension')
+def _():
+    source_archive = profile/'source.zip'
+    # GitHub wraps the checkout in one directory such as sprotile-6.3.4/.
+    checkout = f'sprotile-{version}'
+    with zipfile.ZipFile(source_archive, 'w') as z:
+        z.writestr(f'{checkout}/README.md', '# Sprotile')
+        z.write(manifest_path, f'{checkout}/sprotile/{manifest_path.name}')
+        for name, data in sources.items():
+            z.writestr(f'{checkout}/sprotile/{name}', data)
+    assert install_extension(source_archive) == {'FINISHED'}
+    assert addon_utils.check(MODULE)[1], 'not enabled after installing the source ZIP'
+    _, folder = extension_destination()
+    require_path(sys.modules[MODULE].__file__, folder/'__init__.py')
+    assert (folder/'assets'/'practice-atlas.png').is_file()
+    assert uninstall_extension() == {'FINISHED'}
 
 
 report = dict(blender=bpy.app.version_string, zip=archive.name,

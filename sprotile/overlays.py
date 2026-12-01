@@ -2,6 +2,7 @@
 """
 
 import bpy
+import errno
 import math
 import os
 import random
@@ -9,6 +10,7 @@ import struct
 import hashlib
 from array import array
 import numpy as np
+from .core import IMAGE_PATH_OPTIONS, load_project_image
 from bpy.props import BoolProperty, IntProperty, FloatProperty, StringProperty, EnumProperty
 
 
@@ -61,7 +63,7 @@ class MESH_OT_sprotile_load_overlay_image(bpy.types.Operator):
     bl_idname = 'mesh.sprotile_load_overlay_image'
     bl_label = 'Open Overlay PNG'
     bl_options = {'UNDO'}
-    filepath: StringProperty(subtype='FILE_PATH')
+    filepath: StringProperty(subtype='FILE_PATH', options=IMAGE_PATH_OPTIONS)
     as_sheet: BoolProperty(default=False, options={'HIDDEN', 'SKIP_SAVE'})
     filter_glob: StringProperty(default='*.png', options={'HIDDEN'})
     transparency: EnumProperty(name='Transparency', items=[
@@ -91,8 +93,10 @@ class MESH_OT_sprotile_load_overlay_image(bpy.types.Operator):
         previous = {image.as_pointer() for image in bpy.data.images}
         image = None
         try:
-            path = bpy.path.abspath(self.filepath)
-            image = load_black_key_png(path) if self.transparency == 'BLACK' else bpy.data.images.load(path, check_existing=True)
+            if self.transparency == 'BLACK':
+                image = load_black_key_png(bpy.path.abspath(self.filepath))
+            else:
+                image = load_project_image(self.filepath)
             width, height = image_size(image)
             if min(width, height) <= 0:
                 raise ValueError('Blender could not read this PNG')
@@ -250,7 +254,9 @@ def original_overlay_atlas(image):
 
 def make_overlay_image(tile, shape='RAGGED', softness=.35, roughness=.5, coverage=.9, seed=1, scale=2):
     """Write tile colours with a shaped alpha into a new image, reusing an identical earlier one."""
-    tile = tile_as_sample(tile)
+    # A grid pick identifies whole source texels. Its UV inset only prevents
+    # bleeding when mapping the atlas onto a mesh. Keep authored sample bounds.
+    tile = tile_as_sample(tile if tile['is_sampled'] else dict(tile, inset_px=0.))
     source = tile['image']
     scale = int(scale)
     if scale not in (1, 2, 4):
@@ -296,24 +302,30 @@ def make_overlay_image(tile, shape='RAGGED', softness=.35, roughness=.5, coverag
 
 
 def store_overlay_image(image, name):
-    """Save beside the .blend so Unreal can import it; pack it while the .blend is unsaved."""
+    """Save beside the .blend for Unreal when possible. Otherwise keep the overlay packed."""
     if not bpy.data.filepath:
         image.pack()
         return None
     folder = bpy.path.abspath('//' + OVERLAY_FOLDER)
-    os.makedirs(folder, exist_ok=True)
     stem = bpy.path.clean_name(name)
-    number = 0
-    while True:
-        basename = f'{stem}-{number}.png' if number else f'{stem}.png'
-        path = os.path.join(folder, basename)
-        try:
-            with open(path, 'xb'):
-                pass
-            break
-        except FileExistsError:
-            number += 1
-    packed = image.packed_file is not None
+    try:
+        os.makedirs(folder, exist_ok=True)
+        number = 0
+        while True:
+            basename = f'{stem}-{number}.png' if number else f'{stem}.png'
+            path = os.path.join(folder, basename)
+            try:
+                with open(path, 'xb'):
+                    pass
+                break
+            except FileExistsError:
+                number += 1
+    except OSError as error:
+        if error.errno not in {errno.EACCES, errno.EPERM, errno.EROFS}:
+            raise
+        if image.packed_file is None:
+            image.pack()
+        return None
     previous_path = image.filepath_raw
     try:
         image.filepath_raw = path
@@ -324,7 +336,7 @@ def store_overlay_image(image, name):
         if os.path.exists(path):
             os.remove(path)
         raise
-    if packed:
+    if image.packed_file is not None:
         image.unpack(method='USE_ORIGINAL')   # read from the PNG just written from now on
     image.filepath_raw = '//' + OVERLAY_FOLDER + '/' + os.path.basename(path)
     return path
@@ -400,7 +412,12 @@ class MESH_OT_sprotile_make_overlay(bpy.types.Operator):
             self.report({'WARNING'}, str(error))
             return {'CANCELLED'}
         use_whole_image_as_b(scene, image)
-        where = 'saved in ' + OVERLAY_FOLDER if image.packed_file is None else 'packed; save the .blend to write a PNG'
+        if image.packed_file is None:
+            where = 'saved in ' + OVERLAY_FOLDER
+        elif bpy.data.filepath:
+            where = 'packed because Blender could not write beside the .blend'
+        else:
+            where = 'packed. Save the .blend to write a PNG'
         self.report({'INFO'}, f'B: {image.name} ({where}). Select faces and Apply')
         return {'FINISHED'}
 

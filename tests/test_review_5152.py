@@ -334,19 +334,25 @@ def test_presets_keep_shared_and_separate_apart():
     assert len(scene.sprotile_blend_presets) == before + 2
 
 
-def test_release_inputs_hash_covers_tests_and_notes():
+def test_release_inputs_hash_covers_tests_notes_and_manifest():
     import sprotile_loader
     root = Path(tempfile.mkdtemp(prefix='sprotile-hash-'))
     (root/'tests').mkdir(); (root/'docs').mkdir()
     (root/'tests'/'test_a.py').write_text('x = 1')
     (root/'docs'/'Sprotile-9.9.9-Notes.txt').write_text('notes')
-    (root/'blender_manifest.toml').write_text('version = "9.9.9"')
+    manifest = root/'sprotile'/'blender_manifest.toml'
+    manifest.parent.mkdir()
+    manifest.write_text('version = "9.9.9"')
     first = sprotile_loader.release_inputs_hash(root)
     (root/'docs'/'Sprotile-9.9.9-Notes.txt').write_text('notes, edited')
     assert sprotile_loader.release_inputs_hash(root) != first
     (root/'docs'/'Sprotile-9.9.9-Notes.txt').write_text('notes')
     assert sprotile_loader.release_inputs_hash(root) == first
     (root/'tests'/'test_a.py').write_text('x = 2')
+    assert sprotile_loader.release_inputs_hash(root) != first
+    (root/'tests'/'test_a.py').write_text('x = 1')
+    assert sprotile_loader.release_inputs_hash(root) == first
+    manifest.write_text('version = "9.9.10"')
     assert sprotile_loader.release_inputs_hash(root) != first
 
 
@@ -358,7 +364,7 @@ for test in (test_copied_material_is_not_restored, test_copy_with_its_own_blend_
              test_paint_b_refusal_changes_nothing, test_paint_b_only_prepares_the_active_object,
              test_packed_overlay_gets_its_png_after_saving, test_changed_atlas_pixels_make_a_new_overlay,
              test_renamed_atlas_does_not_soften_twice, test_presets_keep_shared_and_separate_apart,
-             test_release_inputs_hash_covers_tests_and_notes):
+             test_release_inputs_hash_covers_tests_notes_and_manifest):
     try:
         test()
     except Exception:
