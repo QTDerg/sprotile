@@ -356,7 +356,7 @@ class PaintTarget:
         if self._uv_layer is not None and face not in self._original_uvs:
             self._original_uvs[face] = tuple(tuple(loop[self._uv_layer].uv) for loop in face.loops)
         if binding[0] and face not in self._uv_state['original_blends']:
-            self._uv_state['original_blends'][face] = paint_blend_snapshot(self.bm,face)
+            self._uv_state['original_blends'][face] = paint_blend_snapshot(self.bm, face, binding[0])
         layer = self.uv_layer
         clear_painted_blend(self.bm,face,binding)
         for loop, uv in zip(face.loops, expected):

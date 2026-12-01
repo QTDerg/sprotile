@@ -6,8 +6,8 @@ Spyro builds paths from whole tiles plus transition tiles, and this does the sam
   BORDER_MAX_ANGLE (so a wall beside the path stays as it is), gets its own blend: its corners that touch painted
   faces are B and the rest A, fitted with one straight transition (direction, centre and width) in the face's own
   tile layout. With Grass Edge or Snow Drift the transition gets tufts or drifts.
-- painting is remembered per face in PATH_PAINT_ATTRIBUTE (1 painted, 2 border), so later strokes, erasing and
-  Update Path only redo the faces around the change.
+- painting is remembered per face in PATH_PAINT_ATTRIBUTE (1 painted, 2 border). Strokes and erasing update
+  the neighbours of the changed faces. Reapply B to All Paths uses the current settings across the mesh.
 
 Both kinds are ordinary shared patches: Remove Blend, Edit Active and Unreal export treat them like any other.
 A face's A stays the tile it shows now, and B lies on it with the same turn and flip (Existing UVs per face).
@@ -159,11 +159,94 @@ def read_path_marks(bm, layer):
     return {face.index: face[layer] for face in bm.faces if face[layer] in (PAINTED, BORDER)}
 
 
+def same_path_transform(first, second):
+    return first is not None and second is not None and all(abs(a - b) <= 2e-6 for a, b in zip(first, second))
+
+
+def local_path_borders(obj, bm, scope, base, mark, added, captured, layer, membership):
+    """Plan only touched borders, using the tile carried by each surviving painted neighbour."""
+    mesh = obj.data
+    stored = edit_blend_layers(mesh, bm) if base else None
+    transforms = {}
+    slot_images = {}
+    usability = {}
+
+    def placed_transform(face):
+        index = face.index
+        if index not in transforms:
+            value = None
+            if stored and stored.mask is not None and stored.b is not None:
+                try:
+                    domain = tile_domain([face], stored.mask, True)
+                    value = sampled_uv_transforms(list(face.loops), stored.mask, [stored.b], domain)[0]
+                except ValueError:
+                    pass
+            transforms[index] = value
+        return transforms[index]
+
+    def atlas(slot):
+        if slot not in slot_images:
+            material = obj.material_slots[slot].material if slot < len(obj.material_slots) else None
+            tex = atlas_node_from_material(material) if material else None
+            slot_images[slot] = tex.image if tex else None
+        return slot_images[slot]
+
+    def neighbours(face):
+        support = {}
+        for loop_number, loop in enumerate(face.loops):
+            for other in loop.vert.link_faces:
+                if other is not face and other.material_index == face.material_index and (
+                        not face.normal.length or not other.normal.length
+                        or face.normal.angle(other.normal) <= BORDER_MAX_ANGLE):
+                    support.setdefault(other, set()).add(loop_number)
+        return support
+
+    borders, protected = {}, set()
+    for index in sorted(scope):
+        face = bm.faces[index]
+        if face.hide or mark(index) == PAINTED:
+            continue
+        tool_mark = face[layer] if layer is not None else 0
+        if membership is not None and face[membership] and not tool_mark:
+            continue  # ordinary blends take precedence over automatic borders
+        material_image = atlas(face.material_index)
+        if material_image is None:
+            continue
+        if material_image not in usability:
+            usability[material_image] = usable_face_test(obj, material_image)
+        if not usability[material_image](face):
+            continue
+        support = neighbours(face)
+        current = {other: captured['sample_uv'] if other.index in added else placed_transform(other)
+                   for other in support if mark(other.index) == PAINTED}
+        valid = [other for other in current if current[other] is not None]
+        old_border = base.get(index) == BORDER
+        old = placed_transform(face) if old_border else None
+        previous_owners = [other for other in valid if same_path_transform(old, current[other])]
+        if old_border and old is None and current:
+            protected.add(index)  # the placed tile could not be recovered
+            continue
+        if not valid:
+            continue
+        owner = min(previous_owners or valid, key=lambda other: (-len(support[other]), other.index))
+        chosen = current[owner]
+        targets = {corner for other in valid if same_path_transform(chosen, current[other])
+                   for corner in support[other]}
+        if previous_owners:
+            previous_targets = {corner for other in support if base.get(other.index) == PAINTED
+                                and same_path_transform(old, placed_transform(other)) for corner in support[other]}
+            if targets == previous_targets:
+                protected.add(index)
+                continue
+        borders[index] = (material_image, chosen, [float(i in targets) for i in range(len(face.loops))])
+    return borders, protected
+
+
 def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
     """Paint faces (add), erase them (remove) or redo every path face with the current settings (refresh).
 
-    One transaction: every blend is placed by a single Apply, which undoes itself if anything fails, and the path
-    markers are only written after it worked. Faces that can't be blended (hidden, no area, or a material without
+    One transaction: successful Apply calls roll back if a later tile fails, and the path
+    markers are only written after all tiles have been placed. Faces that can't be blended (hidden, no area, or a material without
     B's atlas) are skipped. Returns (faces painted, faces blended at the border, faces skipped). Raises ValueError
     like Apply Blend does, leaving the mesh as it was.
 
@@ -174,7 +257,7 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
     the mesh was changed."""
     scene = context.scene
     image = scene.sprotile_blend_b.image
-    if image is None:
+    if image is None and (add or refresh):
         raise ValueError('Capture B first: the tile the path is made of')
     if scene.sprotile_blend_defaults.edge_style == 'OVERLAY':
         raise ValueError('The Path Brush draws Straight, Grass Edge or Snow Drift edges; change Style')
@@ -202,11 +285,13 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
                 delta[index] = 0
                 changed.add(index)
     def border_usable(face):
-        # Direct painting can take over a blend. Automatic borders keep regular blends and leave existing seams
-        # alone when refreshing, while new strokes can still blend into a seam beside them.
+        # Refresh redoes path borders and leaves ordinary blends and seams alone.
+        if not usable(face):
+            return False
         tool_mark = face[layer] if layer is not None else 0
-        return (usable(face) and (membership is None or not face[membership]
-                                  or mark(face.index) in (PAINTED, BORDER) or (tool_mark and not refresh)))
+        if membership is None or not face[membership]:
+            return True
+        return tool_mark in (PAINTED, BORDER)
 
     total = len(bm.faces)
     for index in add:
@@ -221,61 +306,94 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
         if mark(index) == PAINTED:
             delta[index] = 0
             changed.add(index)
+    record = scene.sprotile_blend_b
+    kept = {name: tuple(record.sample_uv) if name == 'sample_uv' else getattr(record, name)
+            for name in BLEND_TILE_FIELDS}
+    captured = tile_as_sample(validated_blend_tile(record)) if any(value == PAINTED for value in delta.values()) else None
+    protected_border = set()
+    local_borders = {}
     if refresh:
         painted = {index for index in set(base) | set(delta) if mark(index) == PAINTED}
         region = path_region(bm, painted, border_usable)
-        scope = set(base) | region          # every face that is, or was, part of a path
+        scope = set(base) | region
         changed |= scope
+        border = sorted(index for index in region if mark(index) != PAINTED)
+        targets = {index: [float(any(mark(other.index) == PAINTED
+                                     and other.material_index == bm.faces[index].material_index
+                                     for other in loop.vert.link_faces)) for loop in bm.faces[index].loops]
+                   for index in border}
     elif changed:
-        # Only faces that share a corner with a changed face can gain or lose their blend, and only the painted
-        # faces around those decide it: nothing here depends on how long the path already is.
+        # Only faces sharing a corner with a changed face can gain or lose their blend.
         scope = set(changed)
         for index in changed:
             for vert in bm.faces[index].verts:
                 scope.update(other.index for other in vert.link_faces)
-        seeds = {other.index for index in scope for vert in bm.faces[index].verts for other in vert.link_faces
-                 if mark(other.index) == PAINTED}
-        painted = {other.index for index in seeds for vert in bm.faces[index].verts for other in vert.link_faces
-                   if mark(other.index) == PAINTED} | seeds
-        region = path_region(bm, painted, border_usable, seeds)
+        added = {index for index, value in delta.items() if value == PAINTED}
+        local_borders, protected_border = local_path_borders(
+            obj, bm, scope, base, mark, added, captured, layer, membership)
+        border = sorted(local_borders)
+        targets = {index: data[2] for index, data in local_borders.items()}
     if not changed:
         return 0, 0, skipped
-    border = sorted(index for index in region if index in scope and mark(index) != PAINTED)
     border_set = set(border)
-    # BMVerts themselves, not their index: vertices made in this Edit Mode session can all read -1.
-    near = {vert for index in border for vert in bm.faces[index].verts}
-    painted_vertices = {vert for vert in near if any(mark(other.index) == PAINTED for other in vert.link_faces)}
     # Hidden faces keep what they have: Blender's own tools leave them alone, and so does a blend.
     hidden = {index for index in scope if bm.faces[index].hide}
     fill = sorted(index for index in changed if mark(index) == PAINTED and index not in hidden)
-    gone = sorted(index for index in scope if base.get(index) and mark(index) != PAINTED and index not in region
-                  and index not in hidden)
-    targets = {index: [1.0 if loop.vert in painted_vertices else 0.0 for loop in bm.faces[index].loops]
-               for index in border}
+    gone = sorted(index for index in scope if base.get(index) and mark(index) != PAINTED and index not in border_set
+                  and index not in hidden and index not in protected_border)
     feather = scene.sprotile_blend_defaults.width
     fill_set = set(fill)
-    groups = face_components(bm, fill) + [[index] for index in border]
+    by_tile = {}
+    for index, (atlas, transform, _targets) in local_borders.items():
+        # Equivalent transforms can differ by float32 rounding on different faces.
+        key = (atlas, tuple(round(value, 6) for value in transform))
+        by_tile.setdefault(key, (transform, []))[1].append(index)
+    if refresh:
+        batches = [(kept, face_components(bm, fill) + [[index] for index in border])]
+    else:
+        batches = [(kept, face_components(bm, fill))]
+        for (atlas, _), (transform, indices) in by_tile.items():
+            if captured and atlas == captured['image'] and same_path_transform(transform, captured['sample_uv']):
+                batches[0][1].extend([index] for index in indices)
+                continue
+            tile = dict(kept, image=atlas, atlas_width=atlas.size[0], atlas_height=atlas.size[1],
+                        is_sampled=True, sample_uv=transform)
+            batches.append((tile, [[index] for index in indices]))
 
     def settings(indices, masks):
         if indices[0] in fill_set:
             return dict(direction='PAINTED', position=1.0)
         return border_settings(masks[indices[0]], targets[indices[0]], feather)
 
-    if groups:
-        key = mesh.as_pointer()
+    key = mesh.as_pointer()
+    journal = []
 
-        def apply(method):
-            return apply_shared_texture_blend(
-                context, overrides=dict(tiles='FACE', path=False, alpha_shaping=False, direction='ANGLE'),
-                keep_a=True, patch_groups={key: groups}, patch_settings=settings, method=method, fit='FILL',
-                patch_name='Path', controls=scene.sprotile_blend_defaults, faces={key: fill + border},
-                preserve_path_marks=True)
-        try:
-            apply('EXISTING')
-        except ValueError as error:
-            if 'Existing UVs' not in str(error):
-                raise
-            apply('UNFOLD')   # a face's own UVs are collapsed: lay B out from its shape instead
+    def apply(method, groups, indices):
+        return apply_shared_texture_blend(
+            context, overrides=dict(tiles='FACE', path=False, alpha_shaping=False, direction='ANGLE'),
+            keep_a=True, patch_groups={key: groups}, patch_settings=settings, method=method, fit='FILL',
+            patch_name='Path', controls=scene.sprotile_blend_defaults, faces={key: indices},
+            preserve_path_marks=True, undo_log=journal)
+
+    try:
+        for tile, groups in batches:
+            if not groups:
+                continue
+            for name, value in tile.items():
+                setattr(record, name, value)
+            indices = [index for group in groups for index in group]
+            try:
+                apply('EXISTING', groups, indices)
+            except ValueError as error:
+                if 'Existing UVs' not in str(error):
+                    raise
+                apply('UNFOLD', groups, indices)
+    except Exception:
+        rollback_shared_blends(journal)
+        raise
+    finally:
+        for name, value in kept.items():
+            setattr(record, name, value)
     bm = bmesh.from_edit_mesh(mesh)
     bm.faces.ensure_lookup_table()
     layer = path_layer(mesh, bm)
@@ -289,7 +407,7 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
             if patch is not None and face[patch]:
                 clear_face_blend(face, stored, patch, factor, previous)
     for index in scope:
-        if index in hidden and mark(index) != PAINTED:
+        if index in protected_border or (index in hidden and mark(index) != PAINTED):
             continue
         value = PAINTED if mark(index) == PAINTED else BORDER if index in border_set else 0
         face = bm.faces[index]
@@ -691,18 +809,21 @@ def draw_path_brush_controls(layout, context):
     row = box.row(align=True)
     row.operator('mesh.sprotile_path_selection', text='Paint Selected').action = 'ADD'
     row.operator('mesh.sprotile_path_selection', text='Clear Selected').action = 'REMOVE'
-    box.operator('mesh.sprotile_path_selection', text='Update Path Edges', icon='FILE_REFRESH').action = 'REFRESH'
+    box.operator('mesh.sprotile_path_selection', text='Reapply B to All Paths', icon='FILE_REFRESH').action = 'REFRESH'
     box.prop(context.scene, 'sprotile_brush_radius', text='Brush Size')
 
 
 # Names from other Sprotile modules, used when functions run. Imported after this module's own
 # definitions so that modules which use each other can load (see __init__.py).
 from .draw import circle_points, tag_redraw_view3d
-from .tiles import is_editable_mesh
+from .tiles import atlas_node_from_material, is_editable_mesh
 from .picker import area_is_alive, get_region_3d, get_window_region, is_quad_view, visible_overlap_region
 from .core import _active_brush_operators, _brush_draw_handles, keep_undo_in_step
 from .hints import action_blocker, draw_blocker, draw_status, path_status, status_enabled
 from .brush import _brush_scene_occluders, occluders_near, visible_face_bvh
-from .blend_settings import BLEND_ORIGINAL_MATERIAL, PATH_PAINT_ATTRIBUTE, SHARED_FACTOR_UV, SHARED_PATCH_ID
+from .blend_settings import BLEND_ORIGINAL_MATERIAL, BLEND_TILE_FIELDS, PATH_PAINT_ATTRIBUTE, SHARED_FACTOR_UV, SHARED_PATCH_ID
 from .blend_storage import edit_blend_layers, restore_base_tile
-from .blend_shared import apply_shared_texture_blend
+from .blend_shared import apply_shared_texture_blend, rollback_shared_blends
+from .blend_plan import tile_domain, validated_blend_tile
+from .blend_recipes import sampled_uv_transforms
+from .presets import tile_as_sample

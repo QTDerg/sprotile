@@ -300,7 +300,8 @@ class SprotileBlendControls(bpy.types.PropertyGroup):
     alpha_shaping: BoolProperty(name='Painted Alpha', description='Let the Tint attribute\'s alpha bend the blend edge: paint alpha '
                                 'below 1 where B should push out (experimental; Unreal reads the same alpha)', default=False,
                                 update=update_blend_graph)
-    alpha_strength: FloatProperty(name='Strength', description='How far fully erased alpha pushes the edge, in patch widths',
+    alpha_strength: FloatProperty(name='Strength', description='How far fully erased Tint alpha pushes the edge, in patch widths. '
+                                  'This setting applies to all patches using the same shared material',
                                   default=2.0, min=0., max=8., update=update_blend_graph)
 
 

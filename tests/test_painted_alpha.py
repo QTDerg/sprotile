@@ -3,9 +3,11 @@ import json
 import sys
 import traceback
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_shared_blend import addon, bpy, setup, leave, capture, select_faces
+from test_shared_blend import addon, bpy, bmesh, setup, leave, capture, select_faces, material, graph_state
 
 
 def apply_blend(atlas, faces, b, alpha=False, strength=2.0):
@@ -124,9 +126,237 @@ def test_paint_operator_adds_tint():
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
+
+def test_tint_name_conflict_is_refused_before_apply():
+    obj, _bm, _atlas, mat = setup()
+    leave()
+    mesh = obj.data
+    mesh.color_attributes.remove(mesh.color_attributes['Tint'])
+    reserved = mesh.attributes.new('Tint', 'FLOAT', 'FACE')
+    reserved.data.foreach_set('value', [.25] * len(mesh.polygons))
+    before_graph = graph_state(mat)
+    names = {name for name in mesh.attributes.keys() if not name.startswith('.')}
+    select_faces(obj, [0])
+    assert bpy.ops.mesh.sprotile_paint_alpha() == {'CANCELLED'}
+    assert obj.mode == 'EDIT'
+    assert graph_state(mat) == before_graph
+    leave()
+    assert {name for name in mesh.attributes.keys() if not name.startswith('.')} == names
+    assert all(entry.value == .25 for entry in mesh.attributes['Tint'].data)
+
+
+def test_clear_painting_preserves_hidden_and_unselected_rgb_alpha():
+    obj, _bm, _atlas, _mat = setup()
+    leave()
+    mesh = obj.data
+    mesh.color_attributes.remove(mesh.color_attributes['Tint'])
+    tint = mesh.color_attributes.new('Tint', 'BYTE_COLOR', 'CORNER')
+    for i, entry in enumerate(tint.data):
+        entry.color_srgb = ((31 + i) / 255, 105 / 255, 224 / 255, .2)
+    before = [tuple(entry.color_srgb) for entry in tint.data]
+    for face in mesh.polygons:
+        face.select = False
+    mesh.polygons[1].hide = True
+    bpy.ops.object.mode_set(mode='VERTEX_PAINT')
+    mesh.use_paint_mask = True
+    assert bpy.ops.mesh.sprotile_clear_alpha() == {'FINISHED'}
+    assert [tuple(entry.color_srgb) for entry in tint.data] == before
+    mesh.use_paint_mask = False
+    mesh.use_paint_mask_vertex = True
+    for vertex in mesh.vertices:
+        vertex.select = False
+    target = mesh.polygons[0].vertices[0]
+    mesh.vertices[target].select = True
+    assert bpy.ops.mesh.sprotile_clear_alpha() == {'FINISHED'}
+    painted = {index for face in mesh.polygons if not face.hide for index in face.loop_indices
+               if mesh.loops[index].vertex_index == target}
+    for i, entry in enumerate(tint.data):
+        expected = (*before[i][:3], 1.0) if i in painted else before[i]
+        assert tuple(entry.color_srgb) == expected, (i, expected)
+    mesh.use_paint_mask_vertex = False
+    assert bpy.ops.mesh.sprotile_clear_alpha() == {'FINISHED'}
+    hidden = set(mesh.polygons[1].loop_indices)
+    for i, entry in enumerate(tint.data):
+        expected = before[i] if i in hidden else (*before[i][:3], 1.0)
+        assert tuple(entry.color_srgb) == expected, (i, expected)
+
+
+def test_clear_point_tint_preserves_vertices_exclusive_to_hidden_faces():
+    obj, _bm, _atlas, _mat = setup()
+    leave()
+    mesh = obj.data
+    mesh.color_attributes.remove(mesh.color_attributes['Tint'])
+    tint = mesh.color_attributes.new('Tint', 'FLOAT_COLOR', 'POINT')
+    for entry in tint.data:
+        entry.color = (.25, .5, .75, .25)
+    mesh.polygons[1].hide = True
+    hidden = set(mesh.polygons[1].vertices)
+    hidden.difference_update(index for face in mesh.polygons if not face.hide for index in face.vertices)
+    assert hidden, 'the fixture has a vertex used only by the hidden face'
+    assert bpy.ops.mesh.sprotile_clear_alpha() == {'FINISHED'}
+    for index, entry in enumerate(tint.data):
+        assert tuple(entry.color) == (.25, .5, .75, .25 if index in hidden else 1.)
+
+
+def test_separate_blend_is_not_replaced_by_paint_b():
+    obj, _bm, atlas, _mat = setup()
+    scene = bpy.context.scene
+    scene.sprotile_blend_material_mode = 'SEPARATE'
+    apply_blend(atlas, [0], 1)
+    bm = select_faces(obj, [0, 1])
+    separate_slot = bm.faces[0].material_index
+    assert obj.material_slots[separate_slot].material.get('sprotile_blend_material')
+    scene.sprotile_blend_material_mode = 'SHARED'
+    assert bpy.ops.mesh.sprotile_paint_alpha() == {'CANCELLED'}
+    assert obj.mode == 'EDIT' and bm.faces[0].material_index == separate_slot
+    assert len(obj.data.sprotile_blend_patches) == 0
+
+
+def test_paint_b_preflight_covers_every_shared_material():
+    obj, _bm, atlas, first = setup()
+    leave()
+    later = material(atlas)
+    obj.data.materials.append(later)
+    obj.data.polygons[2].material_index = 1
+    apply_blend(atlas, [0, 2], 1, alpha=True, strength=1.5)
+    leave()
+    bpy.context.scene.sprotile_blend_defaults.alpha_strength = 3.5
+    roles = addon.shared_nodes(later)
+    later.node_tree.nodes.remove(roles['gradient_linear'])
+    before = graph_state(first)
+    assert bpy.ops.mesh.sprotile_paint_alpha() == {'CANCELLED'}
+    assert obj.mode == 'OBJECT'
+    assert graph_state(first) == before
+    assert addon.shared_alpha_strength(first) == 1.5
+
+
+def test_failed_apply_restores_existing_painted_alpha_strength():
+    obj, _bm, atlas, mat = setup()
+    apply_blend(atlas, [0, 1], 1, alpha=True, strength=1.5)
+    scene = bpy.context.scene
+    select_faces(obj, [2])
+    scene.sprotile_blend_settings_source = 'NEW'
+    scene.sprotile_blend_defaults.alpha_strength = 3.5
+    real_update = bmesh.update_edit_mesh
+    fail_next = True
+
+    def fail_once(*args, **kwargs):
+        nonlocal fail_next
+        if fail_next:
+            fail_next = False
+            raise RuntimeError('Injected Apply write failure')
+        return real_update(*args, **kwargs)
+
+    with patch.object(bmesh, 'update_edit_mesh', side_effect=fail_once):
+        try:
+            addon.apply_texture_blend(bpy.context)
+        except RuntimeError as error:
+            assert str(error) == 'Injected Apply write failure'
+        else:
+            raise AssertionError('Expected a failed Apply')
+    assert addon.shared_alpha_strength(mat) == 1.5
+    addon.validate_shared_alpha(mat)
+
+
+def test_failed_vertex_paint_activation_restores_tint_and_paint_area():
+    for existing_tint, leave_edit_on_failure in ((False, False), (False, True), (True, True)):
+        obj, _bm, _atlas, mat = setup()
+        leave()
+        mesh = obj.data
+        tint = mesh.color_attributes.get('Tint')
+        if not existing_tint:
+            mesh.color_attributes.remove(tint)
+        custom = mesh.color_attributes.new('Artist Colour', 'FLOAT_COLOR', 'CORNER')
+        custom.data.foreach_set('color', [.25, .5, .75, 1.] * len(mesh.loops))
+        mesh.color_attributes.active_color = custom
+        attributes = {name for name in mesh.attributes.keys() if not name.startswith('.')}
+        graph = graph_state(mat)
+        bm = select_faces(obj, [0])
+        bm.faces.active = bm.faces[0]
+        selection = tuple(face.select for face in bm.faces)
+        before_uv = [tuple(loop[bm.loops.layers.uv.active].uv) for face in bm.faces for loop in face.loops]
+
+        def fail_activation(_object):
+            if leave_edit_on_failure:
+                assert bpy.ops.object.mode_set(mode='OBJECT') == {'FINISHED'}
+            raise RuntimeError('Injected Vertex Paint activation failure')
+
+        with patch.object(addon, 'activate_vertex_paint', side_effect=fail_activation):
+            assert bpy.ops.mesh.sprotile_paint_alpha() == {'CANCELLED'}
+        assert obj.mode == 'EDIT'
+        assert mesh.color_attributes.active_color.name == 'Artist Colour'
+        bm = bmesh.from_edit_mesh(mesh)
+        assert tuple(face.select for face in bm.faces) == selection
+        assert bm.faces.active.index == 0
+        assert [tuple(loop[bm.loops.layers.uv.active].uv) for face in bm.faces for loop in face.loops] == before_uv
+        assert not mesh.sprotile_blend_patches
+        assert graph_state(mat) == graph
+        leave()
+        assert {name for name in mesh.attributes.keys() if not name.startswith('.')} == attributes
+
+
+def test_show_and_hide_keep_artist_brush_strength():
+    brush = bpy.data.brushes.new('Paint B strength fixture', mode='VERTEX_PAINT')
+    context = SimpleNamespace(tool_settings=SimpleNamespace(vertex_paint=SimpleNamespace(brush=brush)))
+    try:
+        for strength in (.01, .65, 1.):
+            brush.strength = strength
+            before = brush.strength
+            assert addon.set_alpha_brush(context, True)
+            assert brush.blend == 'ERASE_ALPHA' and brush.strength == before
+            assert addon.set_alpha_brush(context, False)
+            assert brush.blend == 'ADD_ALPHA' and brush.strength == before
+    finally:
+        bpy.data.brushes.remove(brush)
+
+
+def test_vertex_paint_controls_describe_clear_scope():
+    class Layout:
+        def __init__(self):
+            self.props = []
+            self.operators = {}
+
+        def box(self):
+            return self
+
+        def row(self, **options):
+            return self
+
+        def label(self, **options):
+            pass
+
+        def prop(self, _data, name, **options):
+            self.props.append(name)
+
+        def operator(self, name, *, text, **options):
+            action = SimpleNamespace(text=text)
+            self.operators[name] = action
+            return action
+
+    obj, _bm, _atlas, _mat = setup()
+    leave()
+    bpy.ops.object.mode_set(mode='VERTEX_PAINT')
+    mesh = obj.data
+    for face_mask, vert_mask, label in (
+            (False, False, 'Clear Visible Painting'),
+            (True, False, 'Clear Selected Faces'),
+            (False, True, 'Clear Selected Vertices')):
+        mesh.use_paint_mask, mesh.use_paint_mask_vertex = face_mask, vert_mask
+        layout = Layout()
+        assert addon.draw_paint_mode_controls(layout, bpy.context)
+        assert layout.props == ['use_paint_mask', 'use_paint_mask_vertex']
+        assert layout.operators['mesh.sprotile_clear_alpha'].text == label
+        assert layout.operators['object.mode_set'].mode == 'EDIT'
+
 results = []
 for test in (test_alpha_off_leaves_shader_alone, test_alpha_stage_inserted_and_validated, test_alpha_before_tufts,
-             test_edited_stage_is_refused, test_paint_operator_adds_tint):
+             test_edited_stage_is_refused, test_paint_operator_adds_tint,
+             test_tint_name_conflict_is_refused_before_apply, test_clear_painting_preserves_hidden_and_unselected_rgb_alpha,
+             test_clear_point_tint_preserves_vertices_exclusive_to_hidden_faces,
+             test_separate_blend_is_not_replaced_by_paint_b, test_paint_b_preflight_covers_every_shared_material,
+             test_failed_apply_restores_existing_painted_alpha_strength,
+             test_failed_vertex_paint_activation_restores_tint_and_paint_area,
+             test_show_and_hide_keep_artist_brush_strength, test_vertex_paint_controls_describe_clear_scope):
     try:
         test()
     except Exception:

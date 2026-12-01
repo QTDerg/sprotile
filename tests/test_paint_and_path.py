@@ -4,6 +4,7 @@ import math
 import sys
 import traceback
 from pathlib import Path
+from unittest.mock import patch
 
 import bpy  # noqa: F401  (before bmesh: bpy as a module provides it)
 import bmesh
@@ -454,6 +455,101 @@ def path_face_state(obj, index):
             tuple(tuple(loop[stored.b].uv) for loop in face.loops))
 
 
+def test_different_path_tile_leaves_existing_borders_alone():
+    obj, atlas = setup(wall=False)
+    select_faces(obj, [5, 9])
+    assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    older_path = {index: path_face_state(obj, index) for index in (2, 5, 6, 9, 10)}
+    assert all(state[0] for state in older_path.values())
+
+    capture(atlas, 0, 2)
+    select_faces(obj, [7])
+    assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    assert path_face_state(obj, 7)[1] == addon.PAINTED
+    assert all(.5 <= u <= .75 for u, _ in path_face_state(obj, 7)[3])
+    assert path_face_state(obj, 3)[1] == addon.BORDER
+    assert {index: path_face_state(obj, index) for index in older_path} == older_path
+
+    # Clearing the new path while a third tile is captured must not use that
+    # capture to rebuild the original path's neighbouring borders.
+    capture(atlas, 0, 3)
+    assert bpy.ops.mesh.sprotile_path_selection(action='REMOVE') == {'FINISHED'}
+    assert {index: path_face_state(obj, index) for index in older_path} == older_path
+    assert path_face_state(obj, 7)[:2] == path_face_state(obj, 3)[:2] == (0, 0)
+
+
+def test_partial_clear_uses_the_surviving_path_tile_and_shape():
+    obj, atlas = setup(wall=False)
+    select_faces(obj, [5, 6])
+    assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    original_border_factors = path_face_state(obj, 2)[2]
+    capture(atlas, 0, 3)
+    select_faces(obj, [6])
+    assert bpy.ops.mesh.sprotile_path_selection(action='REMOVE') == {'FINISHED'}
+    bm, _, _, factor, stored, paint = path_state(obj)
+    assert [face.index for face in bm.faces if face.select] == [6]
+    assert bpy.context.scene.sprotile_blend_b.col == 3
+    painted_vertices = set(bm.faces[5].verts)
+    assert bm.faces[5][paint] == addon.PAINTED
+    for index in (2, 6, 10):
+        face = bm.faces[index]
+        assert face[paint] == addon.BORDER
+        at_path, away = [], []
+        for loop in face.loops:
+            assert .25 <= loop[stored.b].uv.x <= .5
+            actual = addon.shader_factor(*tuple(loop[factor].uv))
+            (at_path if loop.vert in painted_vertices else away).append(actual)
+        assert min(at_path) > max(away), (index, at_path, away)
+        if index == 6:   # an edge fade, unlike the approximate single-corner fades
+            assert min(at_path) > .999 and max(away) < .001
+    assert path_face_state(obj, 2)[2] != original_border_factors
+
+
+def test_clear_reassigns_an_orphan_border_to_a_neighbouring_path():
+    obj, atlas = setup(wall=False)
+    select_faces(obj, [5])
+    assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    capture(atlas, 0, 2)
+    select_faces(obj, [7])
+    assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    assert all(.25 <= u <= .5 for u, _ in path_face_state(obj, 6)[3])
+    capture(atlas, 0, 3)
+    select_faces(obj, [5])
+    assert bpy.ops.mesh.sprotile_path_selection(action='REMOVE') == {'FINISHED'}
+    assert path_face_state(obj, 5)[:2] == (0, 0)
+    assert path_face_state(obj, 6)[1] == addon.BORDER
+    assert all(.5 <= u <= .75 for u, _ in path_face_state(obj, 6)[3])
+    assert bpy.context.scene.sprotile_blend_b.col == 3
+
+
+def test_clear_rolls_back_if_a_later_path_tile_cannot_be_rebuilt():
+    obj, atlas = setup(wall=False)
+    select_faces(obj, [4, 5])
+    assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    capture(atlas, 0, 2)
+    select_faces(obj, [7, 11])
+    assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    capture(atlas, 0, 3)
+    select_faces(obj, [5, 11])
+    before = [path_face_state(obj, index) for index in range(N * N)]
+    apply = addon.apply_shared_texture_blend
+    calls = []
+
+    def fail_second(*args, **kwargs):
+        calls.append(True)
+        if len(calls) == 2:
+            raise RuntimeError('Injected boundary placement failure')
+        return apply(*args, **kwargs)
+
+    with patch.object(addon, 'apply_shared_texture_blend', side_effect=fail_second):
+        assert bpy.ops.mesh.sprotile_path_selection(action='REMOVE') == {'CANCELLED'}
+    assert len(calls) == 2
+    assert [path_face_state(obj, index) for index in range(N * N)] == before
+    bm, *_ = path_state(obj)
+    assert [face.index for face in bm.faces if face.select] == [5, 11]
+    assert bpy.context.scene.sprotile_blend_b.col == 3
+
+
 def test_path_refresh_preserves_replacement_blend():
     for remove_first in (False, True):
         obj, atlas = setup(wall=False)
@@ -508,6 +604,10 @@ for test in (test_paint_b_one_click, test_paint_b_leaves_existing_blends_and_add
              test_path_is_one_row_in_the_list, test_refresh_path_leaves_hidden_faces_alone,
              test_remove_blend_after_a_material_swap,
              test_undo_of_a_later_blend_keeps_the_path,
+             test_different_path_tile_leaves_existing_borders_alone,
+             test_partial_clear_uses_the_surviving_path_tile_and_shape,
+             test_clear_reassigns_an_orphan_border_to_a_neighbouring_path,
+             test_clear_rolls_back_if_a_later_path_tile_cannot_be_rebuilt,
              test_path_refresh_preserves_replacement_blend, test_plain_mapping_releases_path_ownership):
     try:
         test()

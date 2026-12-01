@@ -6,22 +6,27 @@ import bmesh
 import math
 
 
-def draw_blend_inputs(layout,scene,can_copy=True, *, context=None):
+def draw_blend_inputs(layout,scene,can_copy=True, *, context=None, b_only=False):
     if can_copy:
         layout.operator('mesh.sprotile_pick_blend',text='Copy Blend from Active Face',icon='EYEDROPPER')
+    a, b = scene.sprotile_blend_a, scene.sprotile_blend_b
+    captures = (('B', b),) if b_only else (('A', a), ('B', b))
     row=layout.row(align=True)
-    row.operator('mesh.sprotile_capture_blend_tile',text='Capture A',icon='EYEDROPPER').slot='A'
-    row.operator('mesh.sprotile_capture_blend_tile',text='Capture B',icon='EYEDROPPER').slot='B'
-    row.operator('mesh.sprotile_swap_blend_tiles',text='',icon='ARROW_LEFTRIGHT')
-    a,b=scene.sprotile_blend_a,scene.sprotile_blend_b
-    if not a.image and not b.image:
+    for slot, _record in captures:
+        row.operator('mesh.sprotile_capture_blend_tile', text='Capture ' + slot, icon='EYEDROPPER').slot = slot
+    if not b_only:
+        row.operator('mesh.sprotile_swap_blend_tiles',text='',icon='ARROW_LEFTRIGHT')
+    if not any(record.image for _, record in captures):
         return
     picker_image = resolve_atlas_image((context or bpy.context).active_object)
     box=layout.box()
-    if a.image and a.image==b.image:box.label(text=a.image.name,icon='IMAGE_DATA')
+    if b_only:
+        box.label(text=b.image.name, icon='IMAGE_DATA')
+    elif a.image and a.image==b.image:
+        box.label(text=a.image.name,icon='IMAGE_DATA')
     thumbs=box.row(align=True)
-    for slot in ('A','B'):
-        record=getattr(scene,'sprotile_blend_'+slot.lower());col=thumbs.column(align=True)
+    for slot, record in captures:
+        col=thumbs.column(align=True)
         if record.image:
             whole = record.is_sampled and tuple(record.sample_uv) == (1,0,0,0,1,0)
             label = 'full image' if whole else 'copied'
@@ -39,6 +44,8 @@ def draw_blend_inputs(layout,scene,can_copy=True, *, context=None):
             if record.image == picker_image:
                 col.operator('mesh.sprotile_focus_atlas',text='Find '+slot,icon='VIEWZOOM').target=slot
         else:col.label(text='Capture '+slot,icon='IMAGE_DATA')
+    if b_only:
+        return
     if a.image!=b.image:
         for slot,record in (('A',a),('B',b)):
             if record.image:box.label(text=slot+': '+record.image.name,icon='IMAGE_DATA')
@@ -139,8 +146,8 @@ _TASK_HINTS = {
     'EDGE': 'A is the grass or snow tile, B the ground; select the faces, Apply Blend',
     'OVERLAY': 'Pick B in the Overlay Browser below (or Open PNG as B), select the faces, Apply Blend',
     'PATH': 'Select the row of faces the path runs along; Capture A and B, Apply Blend',
-    'PAINTED': 'Capture B, select the faces in Edit Mode, click Paint B on Selected Faces, then paint',
-    'PATH_BRUSH': 'Capture B (the path tile), then Path Brush and drag over the ground',
+    'PAINTED': 'Capture B and select the faces to paint. New paint areas keep their current tiles underneath.',
+    'PATH_BRUSH': 'Capture B for the path, then drag with Path Brush. The ground supplies tile A.',
     'SEAM': 'Map your tiles first. Select the edge loop where two tiles meet (or the faces on both sides of it), '
             'then Blend This Seam. No capture needed'}
 
@@ -251,8 +258,15 @@ class VIEW3D_PT_sprotile_blend(bpy.types.Panel):
             note.alert = True
             note.label(text=state.last_control_refusal, icon='ERROR')
         draw_paint_mode_controls(layout, context)
-        if not editing:draw_quick_start(layout, scene, BlendFeatures(**{name: feature_enabled(context, 'show_' + name) for name in ('paths', 'overlays')}))
-        if not editing and scene.sprotile_blend_task != 'SEAM':draw_blend_inputs(layout,scene,can_copy=has_active,context=context)
+        allow = BlendFeatures(paths=feature_enabled(context, 'show_paths'), overlays=feature_enabled(context, 'show_overlays'))
+        task = scene.sprotile_blend_task
+        if editing or not allow.has_task(task):
+            task = 'CUSTOM'
+        if not editing:
+            draw_quick_start(layout, scene, allow)
+            if task != 'SEAM':
+                draw_blend_inputs(layout, scene, can_copy=has_active, context=context,
+                                  b_only=task in {'PAINTED', 'PATH_BRUSH'})
         mismatch = set()
         obj = context.active_object
         for slot in (obj.material_slots if obj is not None and obj.type == 'MESH' else ()):
@@ -284,10 +298,6 @@ class VIEW3D_PT_sprotile_blend(bpy.types.Panel):
         box.use_property_split = True
         box.use_property_decorate = False
         path = controls.edge_style != 'OVERLAY' and controls.path
-        allow = BlendFeatures(**{name: feature_enabled(context, 'show_' + name) for name in ('paths', 'overlays')})
-        task = 'CUSTOM' if editing else scene.sprotile_blend_task
-        if task != 'CUSTOM' and not allow.has_task(task):
-            task = 'CUSTOM'   # that feature is switched off in the add-on preferences
         main = task_fields(task)
         draw_blend_fields(box, controls, editing, path, allow, task, lambda name: main is None or name in main, True,
                            separate=editing and patch is None)

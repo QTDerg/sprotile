@@ -1,0 +1,32 @@
+Sprotile 6.3.3
+Blender 4.4 or later
+
+PAINT B
+Paint B and Path Brush ask for the B tile. Each new paint area uses the
+existing tile on its faces as the base. Show B and Hide B keep your brush
+strength. Use Return to Edit Mode to go back to mapping.
+
+Clear Painting respects hidden geometry and the active face or vertex
+mask in Vertex Paint. An empty mask clears nothing. The button names its
+scope. Clear preserves Tint RGB, including byte colours.
+
+Paint B checks the Tint attribute and existing materials before editing.
+It reports an incompatible Tint or Separate Material blend. A failed
+setup restores the prior mode, colour selection, material and blend data.
+
+PATHS AND REPAINTING
+Painting a second path tile next to an existing path preserves supported
+borders of the first path. Clearing a section rebuilds affected borders
+from the surviving path tiles, even if a different B is captured.
+Reapply B to All Paths intentionally uses the current B, Style and Feather.
+
+Painting a normal tile over a face that was manually given another atlas
+material clears obsolete Sprotile blend records. Cancelling a brush stroke
+restores the previous UVs and records.
+
+COPY AND PRESETS
+Copy Blend, the blend pipette and Load Preset expose Apply Blend under
+Custom, including after a brush or seam task. Presets and Find Uses
+distinguish shared blends with different active painted-alpha strengths.
+
+Drag Sprotile-6.3.3.zip into Blender to update the extension.

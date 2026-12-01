@@ -112,6 +112,41 @@ def test_paint_b_remains_available_with_separate_material_setting():
     t.leave()
 
 
+def test_copy_and_preset_load_expose_apply_after_brush_tasks():
+    obj, _bm, atlas, _mat = t.setup()
+    scene, controls = fresh()
+    scene.sprotile_blend_task = 'FADE'
+    controls.width = .32
+    assert bpy.ops.mesh.sprotile_apply_blend() == {'FINISHED'}
+    original = addon.read_blend_recipe(bpy.context)
+    addon.add_preset(scene, original, 'Wall fade')
+    for task, action in (('PATH_BRUSH', bpy.ops.mesh.sprotile_pick_blend),
+                         ('PAINTED', bpy.ops.mesh.sprotile_load_preset),
+                         ('SEAM', bpy.ops.mesh.sprotile_pipette)):
+        t.select_faces(obj, [0, 1])
+        scene.sprotile_blend_task = task
+        assert action() == {'FINISHED'}
+        t.select_faces(obj, [2, 3])
+        actions = [name for name, _props in draw().ops]
+        assert 'mesh.sprotile_apply_blend' in actions, (task, actions)
+        assert bpy.ops.mesh.sprotile_apply_blend() == {'FINISHED'}
+        assert addon.recipes_match(original, addon.read_blend_recipe(bpy.context))
+
+
+def test_brush_tasks_only_request_the_tile_they_use():
+    obj, _bm, atlas, _mat = t.setup()
+    scene, controls = fresh()
+    t.capture(atlas, 0, 1)
+    a = addon.validated_blend_tile(scene.sprotile_blend_a)
+    for task in ('PAINTED', 'PATH_BRUSH', 'FADE'):
+        scene.sprotile_blend_task = task
+        layout = draw()
+        captions = [props['text'] for op, props in layout.ops if op == 'mesh.sprotile_capture_blend_tile']
+        expected = ['Capture A', 'Capture B'] if task == 'FADE' else ['Capture B']
+        assert captions == expected and addon.validated_blend_tile(scene.sprotile_blend_a) == a
+        assert ('mesh.sprotile_swap_blend_tiles' in [op for op, _ in layout.ops]) == (task == 'FADE')
+
+
 def test_preferences_hide_paths_and_overlays():
     scene,c=fresh()
     prefs=SimpleNamespace(show_blends=True,show_paths=False,show_overlays=False,show_unreal=True,show_library=True)
@@ -152,7 +187,9 @@ results=[]
 for test in (test_tasks_set_new_blend_settings,test_custom_keeps_full_layout_and_tasks_use_advanced,test_paint_tasks_have_their_own_button,
              test_preferences_hide_paths_and_overlays,test_panel_polls_follow_preferences,test_prefs_helper_is_safe_without_an_installed_addon,
              test_workspace_button_only_without_a_sprotile_workspace,test_task_switch_places_the_selected_kind_of_blend,
-             test_paint_b_remains_available_with_separate_material_setting):
+             test_paint_b_remains_available_with_separate_material_setting,
+             test_copy_and_preset_load_expose_apply_after_brush_tasks,
+             test_brush_tasks_only_request_the_tile_they_use):
     try:test()
     except Exception:
         traceback.print_exc();results.append(dict(name=test.__name__,passed=False,traceback=traceback.format_exc()))

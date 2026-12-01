@@ -30,7 +30,9 @@ Use the same command with any of the following scripts. Each suite creates its o
 | --- | --- |
 | `test_atlas_setup.py` | First tile, render UV selection, practice atlas through overlay placement, compatible material reuse, failure rollback and Undo |
 | `test_quick_start_ui.py` | Quick start transitions, preferences, Paint B and Path |
-| `test_paint_and_path.py` | Painted areas, path placement, updating, replacing and removing paths |
+| `test_paint_and_path.py` | Painted areas, neighbouring paths with different tiles, partial clear, border refitting and rollback |
+| `test_painted_alpha.py` | Paint B preflight and rollback, masked clear, Tint RGB, brush strength and Vertex Paint controls |
+| `test_adversarial_brush.py` | Occlusion, repainting reassigned faces, preservation of artist attributes, stroke cancellation |
 | `test_seam_and_hints.py` | Seams, preservation of neighbouring blends and panel guidance |
 | `test_shared_blend.py` | Shared materials, stored face data, rollback and Undo |
 | `test_compact_storage.py` | UV storage, opening older blends and FBX export |
@@ -39,4 +41,4 @@ Use the same command with any of the following scripts. Each suite creates its o
 | `test_external_overlay_workflows.py` | External overlay cell size through placement, turning, copying, saving, Join and rollback |
 | `test_overlay_sheet_render.py` | Rendered pixels from two overlay cells before and after reopening the packed project |
 | `test_workflow_ui_574.py` | Editing controls, deferred previews, large captured B cells and rescan invalidation across scenes |
-| `test_blend_library_auto.py` | Automatic preset reuse and preserving editable source grids |
+| `test_blend_library_auto.py` | Automatic preset reuse, editable source grids and painted strength matching |

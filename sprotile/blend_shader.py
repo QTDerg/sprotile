@@ -192,6 +192,10 @@ def validate_shared_grass(material,require_snow=False):
 
 
 def restore_edge_support(journal):
+    if 'input_values' in journal:
+        for socket, value in journal['input_values']:
+            socket.default_value = value
+        return
     material=journal['material'];nodes=material.node_tree.nodes;links=material.node_tree.links
     for node in list(nodes):
         if node.as_pointer() not in journal['nodes']:nodes.remove(node)

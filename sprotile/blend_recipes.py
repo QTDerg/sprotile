@@ -335,6 +335,9 @@ def blend_recipe_from_face(obj,bm,face,source_faces=None,reader=None):
 
 
 def write_blend_recipe(scene,recipe):
+    # A recipe already contains its settings. The Custom task exposes Apply
+    # even when the previous task used the Path Brush, Paint B or seam action.
+    scene.sprotile_blend_task = 'CUSTOM'
     for slot in ('a','b'):
         record = getattr(scene,'sprotile_blend_'+slot)
         for key,value in recipe[slot].items():setattr(record,key,value)

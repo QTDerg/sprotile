@@ -36,6 +36,10 @@ def validate_shared_alpha(material):
     if not required.issubset(roles):
         raise ValueError('Painted alpha shader support is missing; Apply a blend with Painted Alpha on')
     tint, inverse, scaled, result = (roles[n] for n in ('alpha_tint', 'alpha_inverse', 'alpha_scaled', 'alpha_result'))
+    try:
+        source, destinations = alpha_source(roles), alpha_consumers(roles)
+    except KeyError:
+        raise ValueError('Painted alpha shader connections are missing; restore them before applying') from None
     if (tint.type != 'VERTEX_COLOR' or tint.layer_name != TINT_ATTRIBUTE or tint.mute
             or inverse.type != 'MATH' or inverse.operation != 'SUBTRACT' or inverse.mute
             or scaled.type != 'MATH' or scaled.operation != 'MULTIPLY' or scaled.mute
@@ -43,15 +47,17 @@ def validate_shared_alpha(material):
             or linked_output(inverse.inputs[1]) != tint.outputs['Alpha']
             or inverse.inputs[0].is_linked or inverse.inputs[0].default_value != 1.0
             or linked_output(scaled.inputs[0]) != inverse.outputs[0] or scaled.inputs[1].is_linked
-            or linked_output(result.inputs[0]) != alpha_source(roles)
+            or linked_output(result.inputs[0]) != source
             or linked_output(result.inputs[1]) != scaled.outputs[0]):
         raise ValueError('Painted alpha shader nodes were edited; restore them before applying')
-    if any(len(s.links) != 1 or s.links[0].from_socket != result.outputs[0] for s in alpha_consumers(roles)):
+    if any(len(s.links) != 1 or s.links[0].from_socket != result.outputs[0] for s in destinations):
         raise ValueError('Painted alpha shader connections were edited; restore them before applying')
 
 
 def check_shared_alpha_support(material):
     """Raise ValueError if ensure_shared_alpha_support would refuse this material; changes nothing."""
+    if not material.is_editable:
+        raise ValueError('Make the Shared Material editable before painting Tint')
     roles = shared_nodes(material)
     if 'alpha_result' in roles:
         validate_shared_alpha(material)
@@ -72,8 +78,12 @@ def ensure_shared_alpha_support(material, strength):
     """Insert the alpha stage between the path/factor base and its readers. Return a rollback journal, or None."""
     roles = check_shared_alpha_support(material)
     if 'alpha_result' in roles:
-        roles['alpha_scaled'].inputs[1].default_value = strength
-        return None
+        socket = roles['alpha_scaled'].inputs[1]
+        previous = socket.default_value
+        if previous == strength:
+            return None
+        socket.default_value = strength
+        return dict(input_values=((socket, previous),))
     source = alpha_source(roles)
     destinations = alpha_consumers(roles)
     links = material.node_tree.links
@@ -116,31 +126,79 @@ def mesh_has_tint_alpha(mesh):
     return mesh.color_attributes.get(TINT_ATTRIBUTE) is not None
 
 
+def check_paint_tint(obj):
+    """Refuse a read-only mesh or a name collision before painting changes the blend."""
+    mesh = obj.data
+    if not mesh.is_editable or not obj.is_editable:
+        raise ValueError('Make the mesh and object editable before painting Tint')
+    attribute = mesh.attributes.get(TINT_ATTRIBUTE)
+    if attribute is not None and mesh.color_attributes.get(TINT_ATTRIBUTE) is None:
+        raise ValueError('Tint already names a non-colour attribute. Rename that attribute before painting')
+
+
 def ensure_tint_attribute(obj):
-    """Give the mesh a Tint byte colour attribute (white, alpha 1) when it has none, so alpha can be painted."""
+    """Give the mesh a white byte colour Tint when it does not already have one."""
     mesh = obj.data
     if mesh.color_attributes.get(TINT_ATTRIBUTE) is not None:
         return False
     if obj.mode == 'EDIT':
-        # A BMesh colour layer would be FLOAT_COLOR; the game's Tint is byte colour, so make it in Object Mode.
-        bpy.ops.object.mode_set(mode='OBJECT')
-    attribute = mesh.color_attributes.new(TINT_ATTRIBUTE, 'BYTE_COLOR', 'CORNER')
-    attribute.data.foreach_set('color', [1.0] * (4 * len(mesh.loops)))
+        bm = bmesh.from_edit_mesh(mesh)
+        layer = bm.loops.layers.color.new(TINT_ATTRIBUTE)
+        try:
+            for face in bm.faces:
+                for loop in face.loops:
+                    loop[layer] = (1., 1., 1., 1.)
+            bmesh.update_edit_mesh(mesh, loop_triangles=False, destructive=False)
+        except Exception:
+            bm.loops.layers.color.remove(layer)
+            raise
+    else:
+        attribute = mesh.color_attributes.new(TINT_ATTRIBUTE, 'BYTE_COLOR', 'CORNER')
+        try:
+            attribute.data.foreach_set('color', [1.] * (4 * len(mesh.loops)))
+        except Exception:
+            mesh.color_attributes.remove(attribute)
+            raise
     return True
+
+
+def activate_vertex_paint(obj):
+    if obj.mode != 'VERTEX_PAINT' and bpy.ops.object.mode_set(mode='VERTEX_PAINT') != {'FINISHED'}:
+        raise RuntimeError('Could not enter Vertex Paint')
+
+
+def restore_paint_area(obj, original_mode, original_color, added_tint, area_journal):
+    if obj.mode != original_mode and bpy.ops.object.mode_set(mode=original_mode) != {'FINISHED'}:
+        raise RuntimeError('Could not restore the original mode')
+    mesh = obj.data
+    if obj.mode == 'EDIT':
+        bm = bmesh.from_edit_mesh(mesh)
+        # A failed transition may have left Edit Mode and invalidated its BMesh wrappers.
+        for touched, _edge_journals, _materials in area_journal:
+            for plan, _snapshot in touched:
+                plan['bm'] = bm
+        rollback_shared_blends(area_journal)
+        if added_tint:
+            bm.loops.layers.color.remove(bm.loops.layers.color[TINT_ATTRIBUTE])
+            bmesh.update_edit_mesh(mesh, loop_triangles=False, destructive=False)
+    elif added_tint:
+        mesh.color_attributes.remove(mesh.color_attributes[TINT_ATTRIBUTE])
+    if original_color is not None:
+        mesh.color_attributes.active_color = mesh.color_attributes[original_color]
 
 
 PAINT_AREA_OVERRIDES = dict(direction='PAINTED', position=0.0, alpha_shaping=True, edge_style='PLAIN', path=False,
                             tiles='FACE', smooth=True)
 
 
-def apply_paint_area(context, faces_by_mesh):
+def apply_paint_area(context, faces_by_mesh, undo_log=None):
     """Turn faces into a Painted Only patch: they keep their tile as A, B is the captured tile, and nothing shows
     until Tint alpha is painted. Falls back from Existing UVs to Unfold when a face's own UVs are collapsed.
     The faces are named to Apply directly, so the selection (vertices and edges included) stays as it was."""
     def run(method):
         return apply_shared_texture_blend(
             context, overrides=PAINT_AREA_OVERRIDES, keep_a=True, method=method, fit='FILL', patch_name='Paint area',
-            controls=context.scene.sprotile_blend_defaults, faces=faces_by_mesh)
+            controls=context.scene.sprotile_blend_defaults, faces=faces_by_mesh, undo_log=undo_log)
     try:
         return run('EXISTING')
     except ValueError as error:
@@ -167,8 +225,6 @@ def set_alpha_brush(context, reveal=True):
         return False
     try:
         brush.blend = 'ERASE_ALPHA' if reveal else 'ADD_ALPHA'
-        if brush.strength < .05 or brush.strength > .99:
-            brush.strength = 0.5
     except (AttributeError, TypeError):
         return False
     return True
@@ -192,8 +248,13 @@ class MESH_OT_sprotile_paint_alpha(bpy.types.Operator):
         scene = context.scene
         strength = scene.sprotile_blend_defaults.alpha_strength   # 0 is a real choice: painting then shows nothing
         added = reused = 0
-        materials = []
+        fresh, materials, alpha_journals, area_journal = [], [], [], []
+        made = False
+        original_mode = obj.mode
+        active_color = mesh.color_attributes.active_color
+        original_color = active_color.name if active_color is not None else None
         try:
+            check_paint_tint(obj)
             if obj.mode == 'EDIT':
                 # Vertex Paint works on one object, so Paint B prepares only the active one.
                 others = 0
@@ -205,26 +266,22 @@ class MESH_OT_sprotile_paint_alpha(bpy.types.Operator):
                 bm.faces.index_update()   # faces made in this Edit Mode session can still read -1
                 patch = bm.faces.layers.int.get(SHARED_PATCH_ID)
                 selected = [face for face in bm.faces if face.select and not face.hide]
-                fresh = [face.index for face in selected if patch is None or not face[patch]]
-                kept = [face for face in selected if patch is not None and face[patch]]
-                reused = len(kept)
                 if not selected:
                     self.report({'WARNING'}, 'Select the faces to paint on first'
                                 + (' (Paint B works on the active object)' if others else ''))
                     return {'CANCELLED'}
+                slots = obj.material_slots
+                for index in {face.material_index for face in selected}:
+                    material = slots[index].material if index < len(slots) else None
+                    if material is not None and material.get('sprotile_blend_material'):
+                        raise ValueError('Paint B needs Shared Material. Deselect Separate Material blend faces first')
+                fresh = [face.index for face in selected if patch is None or not face[patch]]
+                kept = [face for face in selected if patch is not None and face[patch]]
+                reused = len(kept)
                 if fresh and scene.sprotile_blend_b.image is None:
                     self.report({'WARNING'}, 'Capture B first: the tile that painting shows')
                     return {'CANCELLED'}
-                # Check every material before changing anything, so a refusal leaves the mesh as it was.
                 materials = shared_materials_of(obj, kept)
-                for material in materials:
-                    check_shared_alpha_support(material)
-                if fresh:
-                    apply_paint_area(context, {mesh.as_pointer(): fresh})
-                    added = len(fresh)
-                    bm = bmesh.from_edit_mesh(mesh)
-                    bm.faces.ensure_lookup_table()
-                    materials += shared_materials_of(obj, [bm.faces[i] for i in fresh])
                 if others:
                     self.report({'WARNING'}, f'{others} selected face{"s" if others != 1 else ""} on other objects left '
                                 'alone: Paint B works on the active object')
@@ -242,15 +299,31 @@ class MESH_OT_sprotile_paint_alpha(bpy.types.Operator):
                 used = sorted({slot for slot, value in zip(slots, ids) if value})
                 materials = [obj.material_slots[slot].material for slot in used if slot < len(obj.material_slots)]
                 materials = [m for m in dict.fromkeys(materials) if m is not None and m.get(SHARED_MATERIAL_TAG)]
-            for material in dict.fromkeys(materials):
-                ensure_shared_alpha_support(material, strength)
-        except (ValueError, RuntimeError) as error:
+            if not (fresh or materials):
+                raise ValueError('Nothing to paint on yet: choose faces using a Shared Material')
+            # A later incompatible material must not leave earlier materials changed.
+            for material in materials:
+                check_shared_alpha_support(material)
+            made = ensure_tint_attribute(obj)
+            for material in materials:
+                journal = ensure_shared_alpha_support(material, strength)
+                if journal is not None:
+                    alpha_journals.append(journal)
+            if fresh:
+                if not apply_paint_area(context, {mesh.as_pointer(): fresh}, area_journal):
+                    raise ValueError('No selected faces could be made into a paint area')
+                added = len(fresh)
+            activate_vertex_paint(obj)
+            mesh.color_attributes.active_color = mesh.color_attributes[TINT_ATTRIBUTE]
+        except (ValueError, RuntimeError, TypeError, KeyError) as error:
+            try:
+                if made or area_journal or obj.mode != original_mode:
+                    restore_paint_area(obj, original_mode, original_color, made, area_journal)
+            finally:
+                for journal in reversed(alpha_journals):
+                    restore_edge_support(journal)
             self.report({'WARNING'}, str(error))
             return {'CANCELLED'}
-        made = ensure_tint_attribute(obj)
-        mesh.color_attributes.active_color = mesh.color_attributes[TINT_ATTRIBUTE]
-        if obj.mode != 'VERTEX_PAINT':
-            bpy.ops.object.mode_set(mode='VERTEX_PAINT')
         note = (f'{added} face{"s" if added != 1 else ""} ready. ' if added else '') + ('Added Tint. ' if made else '')
         if reused:
             # Otherwise a newly captured B seems to be ignored: these faces show the B of the blend they are in.
@@ -278,17 +351,41 @@ class MESH_OT_sprotile_alpha_brush(bpy.types.Operator):
     def execute(self, context):
         mesh = context.active_object.data
         tint = mesh.color_attributes.get(TINT_ATTRIBUTE)
+        if not set_alpha_brush(context, self.reveal):
+            self.report({'WARNING'}, 'Choose an editable Vertex Paint brush in the tool header')
+            return {'CANCELLED'}
         if tint is not None:
             mesh.color_attributes.active_color = tint
-        if not set_alpha_brush(context, self.reveal):
-            self.report({'WARNING'}, 'No Vertex Paint brush is active; pick one in the tool header')
-            return {'CANCELLED'}
         return {'FINISHED'}
 
 
+def visible_paint_indices(mesh, domain, painted):
+    """Respect the same face and vertex visibility and selection masks as Vertex Paint."""
+    face_mask, vertex_mask = mesh.use_paint_mask, mesh.use_paint_mask_vertex
+    if domain == 'CORNER':
+        if face_mask or any(face.hide for face in mesh.polygons):
+            faces = (face for face in mesh.polygons if not face.hide and (not face_mask or face.select))
+            allowed = {index for face in faces for index in face.loop_indices}
+            painted = [index for index in painted if index in allowed]
+        vertices = mesh.vertices
+        loops = mesh.loops
+        return [index for index in painted if not vertices[loops[index].vertex_index].hide
+                and (not vertex_mask or vertices[loops[index].vertex_index].select)]
+    if face_mask:
+        allowed = {index for face in mesh.polygons if face.select and not face.hide for index in face.vertices}
+        painted = [index for index in painted if index in allowed]
+    else:
+        hidden = {index for face in mesh.polygons if face.hide for index in face.vertices}
+        if hidden:
+            visible = {index for face in mesh.polygons if not face.hide for index in face.vertices}
+            hidden.difference_update(visible)
+            painted = [index for index in painted if index not in hidden]
+    return [index for index in painted if not mesh.vertices[index].hide
+            and (not vertex_mask or mesh.vertices[index].select)]
+
+
 class MESH_OT_sprotile_clear_alpha(bpy.types.Operator):
-    """Set Tint alpha back to 1 (nothing painted) on the selected faces, or on the whole mesh when none are
-    selected; the Tint colour stays"""
+    """Set Tint alpha back to 1 within the visible selection or paint mask, preserving Tint RGB"""
     bl_idname = 'mesh.sprotile_clear_alpha'
     bl_label = 'Clear Painting'
     bl_options = {'REGISTER', 'UNDO'}
@@ -328,17 +425,13 @@ class MESH_OT_sprotile_clear_alpha(bpy.types.Operator):
             colours = array('f', [0.0]) * (4 * total)
             tint.data.foreach_get('color', colours)
             painted = [index for index in range(total) if colours[4 * index + 3] != 1.0]
-            if painted and mesh.use_paint_mask:
-                selected = [face for face in mesh.polygons if face.select and not face.hide]
-                if selected:
-                    if tint.domain == 'CORNER':
-                        allowed = {index for face in selected for index in face.loop_indices}
-                    else:
-                        allowed = {vertex for face in selected for vertex in face.vertices}
-                    painted = [index for index in painted if index in allowed]
+            if painted:
+                painted = visible_paint_indices(mesh, tint.domain, painted)
+            channel = 'color_srgb' if tint.data_type == 'BYTE_COLOR' else 'color'
             for index in painted:
-                colour = tint.data[index].color
-                tint.data[index].color = (colour[0], colour[1], colour[2], 1.0)
+                entry = tint.data[index]
+                colour = getattr(entry, channel)
+                setattr(entry, channel, (*colour[:3], 1.0))
                 count += 1
             mesh.update()
         self.report({'INFO'}, f'Cleared painting on {count} corner{"s" if count != 1 else ""}')
@@ -351,7 +444,7 @@ def alpha_brush_reveals(context):
 
 
 def draw_paint_mode_controls(layout, context):
-    """While in Vertex Paint: which way the brush works, and whether it is limited to the selected faces."""
+    """Show brush direction and paint scope in Vertex Paint."""
     obj = context.active_object
     if obj is None or obj.type != 'MESH' or obj.mode != 'VERTEX_PAINT':
         return False
@@ -366,9 +459,15 @@ def draw_paint_mode_controls(layout, context):
     active = obj.data.color_attributes.active_color
     if active is None or active.name != TINT_ATTRIBUTE:
         box.label(text='Tint is not the active colour attribute', icon='ERROR')
+    mesh = obj.data
     row = box.row(align=True)
-    row.prop(obj.data, 'use_paint_mask', text='Only Selected Faces')
-    row.operator('mesh.sprotile_clear_alpha', text='Clear', icon='X')
+    row.prop(mesh, 'use_paint_mask', text='Selected Faces', toggle=True)
+    row.prop(mesh, 'use_paint_mask_vertex', text='Selected Vertices', toggle=True)
+    clear_label = ('Clear Selected Faces' if mesh.use_paint_mask else
+                   'Clear Selected Vertices' if mesh.use_paint_mask_vertex else
+                   'Clear Visible Painting')
+    box.operator('mesh.sprotile_clear_alpha', text=clear_label, icon='X')
+    box.operator('object.mode_set', text='Return to Edit Mode', icon='EDITMODE_HLT').mode = 'EDIT'
     box.label(text='B shows only on blended faces', icon='INFO')
     return True
 
@@ -398,4 +497,4 @@ from .blend_shader import edge_node, linked_output, restore_edge_support, shared
 from .blend_settings import SHARED_MATERIAL_TAG, SHARED_PATCH_ID
 from .tiles import edit_mesh_objects
 from .hints import action_blocker, draw_blocker
-from .blend_shared import apply_shared_texture_blend
+from .blend_shared import apply_shared_texture_blend, rollback_shared_blends

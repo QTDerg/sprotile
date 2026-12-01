@@ -497,6 +497,113 @@ def initial_paint_exception_cleans_up():
     return 'Injected initial hit failure restores UVs and removes both native draw handler and active-operator registrations.'
 
 
+def placed_blend(mode, add_plain_copy=False):
+    clear_scene()
+    item = target(with_uv=True)[0]
+    obj, bm = item.obj, item.bm
+    original = obj.data.materials[0]
+    texture = next(node for node in original.node_tree.nodes if node.type == 'TEX_IMAGE')
+    shader = next(node for node in original.node_tree.nodes if node.type == 'BSDF_PRINCIPLED')
+    original.node_tree.links.new(texture.outputs['Color'], shader.inputs['Base Color'])
+    if add_plain_copy:
+        obj.data.materials.append(original.copy())
+    face = bm.faces[0]
+    face.select_set(True)
+    bm.faces.active = face
+    bmesh.update_edit_mesh(obj.data)
+    scene = bpy.context.scene
+    scene.sprotile_tile_size, scene.sprotile_tile_mode = 64, 'FULL'
+    scene.sprotile_active_col, scene.sprotile_active_row = 1, 0
+    scene.sprotile_blend_material_mode = mode
+    scene.sprotile_patch_projection, scene.sprotile_patch_fit = 'SURFACE', 'FILL'
+    addon.capture_blend_tile(scene, 'A', texture.image)
+    scene.sprotile_active_col = 0
+    addon.capture_blend_tile(scene, 'B', texture.image)
+    assert bpy.ops.mesh.sprotile_apply_blend() == {'FINISHED'}
+    bm = bmesh.from_edit_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    return obj, bm
+
+
+def repaint_after_manual_material_assignment():
+    obj, bm = placed_blend('SHARED', add_plain_copy=True)
+    plain = obj.material_slots[1].material
+    face = bm.faces[0]
+    face.material_index = 1
+    bmesh.update_edit_mesh(obj.data)
+    original_uv = [tuple(loop[bm.loops.layers.uv.active].uv) for loop in face.loops]
+    saved = addon.paint_blend_snapshot(bm, face)
+    assert saved[1][addon.SHARED_PATCH_ID] > 0 and any(y > 0 for _x, y in saved[2])
+
+    auxiliary = bm.loops.layers.uv.new('Artist UV')
+    obj.data.uv_layers.active = obj.data.uv_layers[auxiliary.name]
+    try:
+        paint(make_stroke([addon.PaintTarget(obj)]))
+    except ValueError as error:
+        assert 'activate that UV map' in str(error)
+    else:
+        raise AssertionError('Painting on the wrong UV map discarded blend history')
+    assert addon.paint_blend_snapshot(bm, face) == saved
+    obj.data.uv_layers.active = obj.data.uv_layers[addon.render_uv_name(obj.data)]
+
+    for finish, outcome in (('ESC', {'CANCELLED'}), ('LEFTMOUSE', {'FINISHED'})):
+        stroke = make_stroke([addon.PaintTarget(obj)])
+        paint(stroke)
+        assert stroke.painted
+        assert face.material_index == 1 and obj.material_slots[1].material == plain
+        assert not addon.blend_patch_overview(obj.data)
+        assert all(uv == (0., 0.) for uv in addon.paint_blend_snapshot(bm, face)[2])
+        with bpy.context.temp_override(area=AREA, region=REGION):
+            result = addon.MESH_OT_sprotile_brush_paint._modal(
+                stroke, bpy.context, SimpleNamespace(type=finish, value='PRESS' if finish == 'ESC' else 'RELEASE'))
+        assert result == outcome
+        if finish == 'ESC':
+            assert addon.paint_blend_snapshot(bm, face) == saved
+            assert [tuple(loop[bm.loops.layers.uv.active].uv) for loop in face.loops] == original_uv
+    assert not addon.blend_patch_overview(obj.data)
+    return 'Repainting clears obsolete blend membership while keeping the manually assigned material; Escape restores both.'
+
+
+def paint_preserves_reserved_user_layers():
+    for version in (0, 1):
+        if version:
+            obj, bm = placed_blend('SEPARATE')
+            assert addon.blend_mesh_version(obj.data, bm) == 1
+        else:
+            clear_scene()
+            item = target(with_uv=True)[0]
+            obj, bm = item.obj, item.bm
+        face_layers = bm.faces.layers.int
+        patch = face_layers.new(addon.SHARED_PATCH_ID)
+        path = face_layers.new(addon.PATH_PAINT_ATTRIBUTE)
+        history = face_layers.get(addon.BLEND_ORIGINAL_MATERIAL)
+        if history is None:
+            history = face_layers.new(addon.BLEND_ORIGINAL_MATERIAL)
+        factor = bm.loops.layers.uv.new(addon.SHARED_FACTOR_UV)
+        bm.faces.ensure_lookup_table()
+        face = bm.faces[0]
+        face[patch], face[path] = 11, 2
+        if not version:
+            face[history] = 42
+        for loop in face.loops:
+            loop[factor].uv = (.25, .75)
+        obj.data.uv_layers.active = obj.data.uv_layers[addon.render_uv_name(obj.data)]
+        before = addon.paint_blend_snapshot(bm, face)
+        stroke = make_stroke([addon.PaintTarget(obj)])
+        paint(stroke)
+        assert stroke.painted
+        after_slot, after_records, after_factor = addon.paint_blend_snapshot(bm, face)
+        assert after_records[addon.SHARED_PATCH_ID] == 11 and after_records[addon.PATH_PAINT_ATTRIBUTE] == 2
+        assert after_factor == before[2]
+        if version:
+            assert after_slot == 0 and after_records[addon.BLEND_ORIGINAL_MATERIAL] == 0
+        else:
+            assert (after_slot, after_records, after_factor) == before
+        assert stroke.restore_stroke()
+        assert addon.paint_blend_snapshot(bm, face) == before
+    return 'A paint stroke and its cancellation preserve user data on ordinary and Separate Material-only meshes.'
+
+
 for name, function in (
         ('hidden stack beyond old eight-hit cap', hidden_stack),
         ('hidden layer closer than old ray epsilon', close_hidden_layer),
@@ -518,7 +625,9 @@ for name, function in (
         ('flattened scene surface occludes', flattened_scene_occluder),
         ('two selected linked objects first-hit Escape', linked_selected_first_uv_escape),
         ('shared target first-UV journal Escape', shared_target_journal_escape),
-        ('initial paint failure cleans draw handles and UVs', initial_paint_exception_cleans_up)):
+        ('initial paint failure cleans draw handles and UVs', initial_paint_exception_cleans_up),
+        ('repainting clears obsolete blend membership', repaint_after_manual_material_assignment),
+        ('painting preserves user-owned namesakes', paint_preserves_reserved_user_layers)):
     run(name, function)
 
 clear_scene()

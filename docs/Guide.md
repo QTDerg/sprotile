@@ -71,13 +71,21 @@ Under **Patch Fit**, choose how the projected outline fills the tile. If adjacen
 
 1. Under **Texture Blend**, choose **Fade between two tiles** in **Quick start**. Choose the first tile in the picker and click **Capture A**, then choose the second and click **Capture B**.
 2. Select the target faces and click **Apply Blend**. Use **Feather** to set how much of the patch the transition covers.
-3. Select a blended face and switch to **Edit Blend** to adjust that placed blend. Use **Copy Blend** to bring its settings into **New Blend** for another selection.
+3. Select a blended face and switch to **Edit Blend** to adjust that placed blend. **Copy Blend**, the blend pipette, and **Load Preset** open the copied settings under **Custom**. Select the destination faces, then click **Apply Blend**.
 
-**Grass or snow edge** shapes the transition. **Path** makes a band of B with A along both sides of a selected patch. **Paint B by hand** uses Vertex Paint to reveal B inside a selected area. Capture B, select the faces, and choose **Paint B on Selected Faces**, then use **Show B** and **Hide B** while painting.
+**Grass or snow edge** shapes the transition. **Path** makes a band of B with A along both sides of a selected patch.
+
+### Paint B by hand
+
+1. Capture **B**, select the faces in Edit Mode and choose **Paint B on Selected Faces**. A new paint area uses the tile already on each face as its base. An existing shared blend uses its own B. Deselect faces with Separate Material blends before starting.
+2. In Vertex Paint, **Show B** reveals the tile and **Hide B** brushes it back. Switching direction keeps your brush strength. Enable **Selected Faces** or **Selected Vertices** to limit the stroke and the clear action.
+3. To remove paint, use **Clear Selected Faces**, **Clear Selected Vertices**, or **Clear Visible Painting**, depending on the active mask. An empty mask clears nothing. Tint RGB is preserved. On a point-domain Tint, faces that share a vertex share its painted value.
+4. Use **Return to Edit Mode** to continue mapping. The painted-alpha **Strength** setting controls how far B extends on patches using the same shared material. Presets remember this setting. Each mesh stores its own strokes in the Tint attribute.
 
 ## Paint paths and blend seams
 
 - **Path brush** works on already tiled ground. In **Quick start**, choose **Path brush**, capture the path tile as B, and click **Path Brush** in Edit Mode. Drag to lay B over faces and blend neighbouring faces into it. **Ctrl-drag** erases. **[** and **]** resize the brush, and **Enter**, **Esc**, or right-click finishes the tool. **Ctrl+Z** undoes a stroke.
+- **Paint Selected** and **Clear Selected** adjust the local path. Where two different path tiles meet, an existing border keeps its tile while a matching painted face still supports it. To intentionally apply the captured tile, style and feather across the active mesh's paths, use **Reapply B to All Paths**.
 - **Blend a seam** uses the tiles already placed on both sides. Select the edges where they meet, or select the faces on both sides, then click **Blend This Seam**. Choose which side changes with **Sides** and adjust how far the fade reaches with **Feather**.
 
 ## Layer an overlay

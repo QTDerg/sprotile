@@ -704,7 +704,7 @@ def validate_plain_material_uv(obj, bm, material):
         texture = candidates[0] if len(candidates)==1 else None
     if texture is None or texture.type!='TEX_IMAGE':
         raise ValueError('Cannot identify the atlas UV input; check the source atlas material first')
-    required = next((layer.name for layer in obj.data.uv_layers if layer.active_render), None)
+    required = render_uv_name(obj.data)
     vector = texture.inputs['Vector']
     if vector.is_linked:
         source = vector.links[0].from_node
@@ -716,15 +716,20 @@ def validate_plain_material_uv(obj, bm, material):
 
 
 def plain_paint_binding(obj, bm, face):
-    """Validate replacing a visible blend with ordinary atlas mapping."""
+    """Validate replacing a blend or its remaining face records with ordinary atlas mapping."""
+    from .blend_plan import blend_mesh_version
+
     active = bm.loops.layers.uv.active
     if active is not None and active.name in INTERNAL_BLEND_UVS:
         raise ValueError('Select the original UV map before ordinary painting; blend UV maps are internal')
     material = obj.material_slots[face.material_index].material if face.material_index < len(obj.material_slots) else None
     if material is None:
-        return False, face.material_index
+        return 0, face.material_index
+    history = bm.faces.layers.int.get(BLEND_ORIGINAL_MATERIAL)
     if material.get('sprotile_blend_material'):
-        history = bm.faces.layers.int.get(BLEND_ORIGINAL_MATERIAL)
+        version = blend_mesh_version(obj.data, bm)
+        if not version:
+            raise ValueError('Cannot verify the stored blend data on this mesh')
         slot = history_slot(obj, face[history]) if history is not None else -1
         if not 0 <= slot < len(obj.material_slots):
             raise ValueError((history_conflict(obj, face[history]) if history is not None else None) or
@@ -735,33 +740,52 @@ def plain_paint_binding(obj, bm, face):
                 or image_from_material(original) != image_from_material(material)):
             raise ValueError('Restore the source atlas material before painting over this separate blend')
         validate_plain_material_uv(obj,bm,original)
-        return True, slot
-    if material.get(SHARED_MATERIAL_TAG):
-        membership = bm.faces.layers.int.get(SHARED_PATCH_ID)
+        return version, slot
+    patch = bm.faces.layers.int.get(SHARED_PATCH_ID)
+    shared_material = material.get(SHARED_MATERIAL_TAG)
+    if shared_material:
         factor = bm.loops.layers.uv.get(SHARED_FACTOR_UV)
-        enabled = (membership is not None and face[membership] > 0) or (
-            factor is not None and any(loop[factor].uv.y != 0 for loop in face.loops))
-        if enabled:validate_plain_material_uv(obj,bm,material)
-        return bool(enabled), face.material_index
-    return False, face.material_index
+        has_factor = factor is not None and any(loop[factor].uv.y != 0 for loop in face.loops)
+    else:
+        has_factor = False
+    if not has_factor and not face_is_blended(face, patch, history):
+        return 0, face.material_index
+    version = blend_mesh_version(obj.data, bm)
+    # A manually assigned material can leave a blend record behind. Clear only storage the mesh owns.
+    owns_history = version > 0 and history is not None and face[history] > 0
+    owns_shared = version >= 2 and (has_factor or (patch is not None and face[patch] > 0))
+    if owns_history or owns_shared:
+        validate_plain_material_uv(obj, bm, material)
+        return version, face.material_index
+    return 0, face.material_index
+
+
+def painted_blend_layers(bm, version):
+    names = (BLEND_ORIGINAL_MATERIAL,)
+    factor = None
+    if version >= 2:
+        names += (SHARED_PATCH_ID, PATH_PAINT_ATTRIBUTE)
+        factor = bm.loops.layers.uv.get(SHARED_FACTOR_UV)
+    return names, factor
 
 
 def clear_painted_blend(bm, face, binding):
-    if not binding[0]:
+    version, slot = binding
+    if not version:
         return
-    face.material_index = binding[1]
-    for name in (SHARED_PATCH_ID, BLEND_ORIGINAL_MATERIAL, PATH_PAINT_ATTRIBUTE):
+    face.material_index = slot
+    names, factor = painted_blend_layers(bm, version)
+    for name in names:
         layer = bm.faces.layers.int.get(name)
         if layer is not None:face[layer] = 0
-    factor = bm.loops.layers.uv.get(SHARED_FACTOR_UV)
     if factor is not None:
         for loop in face.loops:loop[factor].uv = (0.0,0.0)
 
 
-def paint_blend_snapshot(bm, face):
-    metadata = {name:face[layer] for name in (SHARED_PATCH_ID, BLEND_ORIGINAL_MATERIAL, PATH_PAINT_ATTRIBUTE)
+def paint_blend_snapshot(bm, face, version=2):
+    names, factor = painted_blend_layers(bm, version)
+    metadata = {name:face[layer] for name in names
                 for layer in (bm.faces.layers.int.get(name),) if layer is not None}
-    factor = bm.loops.layers.uv.get(SHARED_FACTOR_UV)
     return face.material_index, metadata, [tuple(loop[factor].uv) for loop in face.loops] if factor else None
 
 
@@ -1114,4 +1138,4 @@ from .blend_settings import (
     PATH_PAINT_ATTRIBUTE, SHARED_PATCH_ID, read_rectangle_corners,
 )
 from .blend_shader import shared_nodes
-from .blend_storage import existing_uv_reader, history_conflict, history_slot
+from .blend_storage import existing_uv_reader, face_is_blended, history_conflict, history_slot, render_uv_name

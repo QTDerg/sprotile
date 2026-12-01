@@ -37,6 +37,13 @@ def selected_preset(scene):
     return scene.sprotile_blend_presets[index]
 
 
+def recipe_paint_strength(recipe):
+    settings = recipe['settings']
+    if recipe.get('mode') == 'SEPARATE' or not settings.get('alpha_shaping', False):
+        return 0.0
+    return settings.get('alpha_strength', 2.0)
+
+
 def recipes_match(first,second):
     sa,sb=first['settings'],second['settings']
     if sa['edge_style']!=sb['edge_style']:return False
@@ -49,6 +56,8 @@ def recipes_match(first,second):
         if a['image']!=b['image'] or max(abs(x-y) for x,y in zip(a['sample_uv'],b['sample_uv']))>2e-6:return False
     if sa['edge_style'] == 'OVERLAY':
         return abs(sa['opacity'] - sb['opacity']) < 2e-5
+    if abs(recipe_paint_strength(first) - recipe_paint_strength(second)) > 2e-6:
+        return False
     def normalized(settings):
         c=BlendSettings(**settings);x,y,_offset,reverse=blend_axis(c)
         return (-x if reverse else x,-y if reverse else y,1-c.position if reverse else c.position,c.width,c.smooth)

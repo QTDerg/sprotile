@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_shared_blend import addon, bpy, setup, leave, capture, select_faces
+from test_shared_blend import material, object_mesh
 
 
 def apply_blend(atlas, faces, b):
@@ -60,6 +61,34 @@ def test_whole_image_and_single_cell_have_distinct_editable_presets():
     assert addon.ensure_preset_for_recipe(scene, presets[1], 'same cell again') is None
 
 
+def test_library_and_find_uses_distinguish_painted_strength():
+    first, _bm, atlas, _mat = setup()
+    scene = bpy.context.scene
+    scene.sprotile_blend_task = 'FADE'
+    scene.sprotile_blend_presets.clear()
+    objects = [first, object_mesh(material(atlas), 'Soft paint'), object_mesh(material(atlas), 'Strong paint')]
+    for obj, strength in zip(objects, (0., 1.5, 3.5)):
+        select_faces(obj, [0, 1])
+        scene.sprotile_blend_settings_source = 'NEW'
+        controls = scene.sprotile_blend_defaults
+        controls.alpha_shaping = strength > 0
+        controls.alpha_strength = strength
+        assert bpy.ops.mesh.sprotile_apply_blend() == {'FINISHED'}
+    assert len(scene.sprotile_blend_presets) == 3, 'Each material responds differently to painted Tint alpha'
+    recipe = addon.preset_recipe(scene.sprotile_blend_presets[1])
+    assert recipe['settings']['alpha_shaping'] and recipe['settings']['alpha_strength'] == 1.5
+    scene.sprotile_preset_index = 1
+    assert bpy.ops.mesh.sprotile_load_preset() == {'FINISHED'}
+    assert scene.sprotile_blend_defaults.alpha_strength == 1.5
+    for obj in objects:
+        bm = select_faces(obj, [0, 1])
+        matches, skipped = addon.matching_recipe_faces(obj, bm, recipe)
+        assert matches == ({0, 1} if obj == objects[1] else set()) and skipped == 0
+    disabled = addon.preset_recipe(scene.sprotile_blend_presets[0])
+    inactive_slider = dict(disabled, settings=dict(disabled['settings'], alpha_strength=7.0))
+    assert addon.ensure_preset_for_recipe(scene, inactive_slider, 'Same plain blend') is None
+
+
 def shared_material_after_apply():
     obj, bm, atlas, mat = setup()
     apply_blend(atlas, [0, 1], 1)
@@ -107,7 +136,8 @@ def test_use_one_atlas_refuses_other_size():
 
 results = []
 for test in (test_auto_presets, test_auto_presets_off, test_use_one_atlas, test_use_one_atlas_refuses_other_size,
-             test_whole_image_and_single_cell_have_distinct_editable_presets):
+             test_whole_image_and_single_cell_have_distinct_editable_presets,
+             test_library_and_find_uses_distinguish_painted_strength):
     try:
         test()
     except Exception:
