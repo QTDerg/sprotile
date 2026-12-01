@@ -5,7 +5,7 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatVect
                        IntVectorProperty, PointerProperty, StringProperty)
 
 # Keep the original Python entry points available to scripts that browse an atlas.
-from .overlay_scan import (OVERLAY_THUMBNAIL_READ_LIMIT, classify_colour, overlay_cells,
+from .overlay_scan import (OVERLAY_THUMBNAIL_READ_LIMIT, classify_colour, image_origin, overlay_cells,
                            overlay_thumbnail_pixels, scan_key, scan_overlay_cells, supports_byte_scan)
 
 OVERLAY_KINDS = [('grass', 'Grass', 'Green, olive and yellow-green fringes'),
@@ -50,6 +50,7 @@ def same_scan_grid(scene, image):
 
 def scan_matches(scene, image):
     return (same_scan_grid(scene, image)
+            and scene.sprotile_overlay_scan_origin == image_origin(image)
             and scene.sprotile_overlay_scan_alpha == image.alpha_mode
             and scene.sprotile_overlay_scan_space == image.colorspace_settings.name)
 
@@ -135,10 +136,12 @@ class MESH_OT_sprotile_scan_overlay_cells(bpy.types.Operator):
                 selected_index = index
         scene.sprotile_overlay_scan_image = image
         scene.sprotile_overlay_scan_grid = (*image.size, cell_size)
+        scene.sprotile_overlay_scan_origin = image_origin(image)
         scene.sprotile_overlay_scan_alpha = image.alpha_mode
         scene.sprotile_overlay_scan_space = image.colorspace_settings.name
         scene.sprotile_overlay_index = selected_index
         select_visible_cell(scene, context)
+        invalidate_image_previews(image)
         invalidate_clipboard_slot(scene, 'overlay_cell')
         self.report({'INFO'}, f'{len(cells)} overlay cell(s) in {image.name}' if cells else empty_scan_hint(image, cell_size))
         return {'FINISHED'}
@@ -225,7 +228,7 @@ class VIEW3D_PT_sprotile_overlay_browser(bpy.types.Panel):
         if image.size[0] * image.size[1] >= 2048**2 and supports_byte_scan(image):
             layout.operator('mesh.sprotile_scan_overlay_cells', text='Scan with Less Memory').low_memory = True
         if not current:
-            draw_hint(layout, 'Rescan to use the current image settings.' if same_scan_grid(scene, image)
+            draw_hint(layout, 'Rescan to use the current source and image settings.' if same_scan_grid(scene, image)
                       else 'Scan this image to list its overlay cells.')
             return
         if not len(scene.sprotile_overlay_cells):
@@ -266,6 +269,7 @@ def register_overlay_properties():
         name='Sheet Cell Size', description='Side of one square cell on this sheet, in pixels',
         default=64, min=1, soft_max=1024)
     bpy.types.Scene.sprotile_overlay_scan_image = PointerProperty(type=bpy.types.Image)
+    bpy.types.Scene.sprotile_overlay_scan_origin = StringProperty()
     bpy.types.Scene.sprotile_overlay_scan_alpha = StringProperty()
     bpy.types.Scene.sprotile_overlay_scan_space = StringProperty()
     bpy.types.Scene.sprotile_overlay_scan_grid = IntVectorProperty(size=3)
@@ -282,4 +286,4 @@ from .core import feature_enabled
 from .hints import draw_hint
 from .blend_ops import invalidate_clipboard_slot
 from .overlays import finish_overlay_capture
-from .presets import clipboard_preview_icon
+from .presets import clipboard_preview_icon, invalidate_image_previews

@@ -29,15 +29,78 @@ MODULE = 'bl_ext.user_default.sprotile'
 results = []
 
 
+class ProfileIsolationError(ValueError):
+    """An installer destination does not belong to this test profile."""
+
+
+def require_path(actual, expected):
+    if not actual or Path(actual).resolve() != expected:
+        raise ProfileIsolationError(f'Blender install destination {actual!r} is outside or differs from {str(expected)!r}')
+
+
+def extension_destination():
+    folder = profile/'extensions'/'user_default'
+    repos = bpy.context.preferences.extensions.repos
+    matches = [(index, repo) for index, repo in enumerate(repos) if repo.module == 'user_default']
+    if len(matches) != 1:
+        raise ProfileIsolationError('Expected a single isolated user_default Extensions repository')
+    index, repo = matches[0]
+    require_path(repo.directory, folder)
+    require_path(bpy.utils.user_resource('EXTENSIONS', path='user_default'), folder)
+    require_path(folder/'sprotile', folder/'sprotile')
+    return index, folder/'sprotile'
+
+
+def legacy_destination():
+    folder = profile/'scripts'/'addons'
+    require_path(bpy.utils.user_resource('SCRIPTS', path='addons'), folder)
+    require_path(folder/'sprotile.py', folder/'sprotile.py')
+    require_path(folder/'sprotile', folder/'sprotile')
+    return folder/'sprotile.py'
+
+
+def install_extension(path):
+    extension_destination()
+    return bpy.ops.extensions.package_install_files(filepath=str(path), repo='user_default', enable_on_install=True)
+
+
+def uninstall_extension():
+    index, _ = extension_destination()
+    return bpy.ops.extensions.package_uninstall(repo_index=index, pkg_id='sprotile')
+
+
+def require_legacy_module(expected):
+    matches = [module.__file__ for module in addon_utils.modules() if module.__name__ == 'sprotile']
+    if len(matches) != 1:
+        raise ProfileIsolationError('Expected a single installed legacy Sprotile module')
+    require_path(matches[0], expected)
+
+
+def remove_legacy():
+    require_legacy_module(legacy_destination())
+    # Blender's Preferences operator redraws its area even in the background.
+    area = bpy.context.window.screen.areas[0]
+    with bpy.context.temp_override(area=area):
+        return bpy.ops.preferences.addon_remove(module='sprotile')
+
+
 def check(name):
     def wrap(fn):
         try:
             fn()
             results.append(dict(name=name, passed=True))
+        except ProfileIsolationError:
+            raise
         except Exception:
             results.append(dict(name=name, passed=False, traceback=traceback.format_exc()))
         return fn
     return wrap
+
+
+# A failed isolation preflight must abort the whole script before any mutation.
+profile = Path(os.environ['BLENDER_USER_RESOURCES']).resolve(strict=True)
+extension_destination()
+legacy_destination()
 
 
 @check('validated source hash')
@@ -66,11 +129,11 @@ def _():
 
 @check('isolated installation')
 def _():
-    assert bpy.ops.extensions.package_install_files(filepath=str(archive), repo='user_default',
-                                                    enable_on_install=True) == {'FINISHED'}
-    installed = Path(bpy.utils.user_resource('EXTENSIONS', path='user_default'))/'sprotile'/'__init__.py'
+    assert install_extension(archive) == {'FINISHED'}
+    _, folder = extension_destination()
+    installed = folder/'__init__.py'
     assert installed.exists(), installed
-    assert installed.resolve().is_relative_to(Path(os.environ['BLENDER_USER_RESOURCES']).resolve())
+    require_path(installed, folder/'__init__.py')
     assert all((installed.parent/name).read_bytes() == data for name, data in sources.items())
 
 
@@ -99,10 +162,8 @@ def _():
     addon_utils.disable(MODULE, default_set=True)
     assert not hasattr(bpy.types, 'VIEW3D_PT_sprotile_main')
     assert not hasattr(bpy.types.Scene, 'sprotile_tile_size')
-    repos = [r.module for r in bpy.context.preferences.extensions.repos]
-    assert bpy.ops.extensions.package_uninstall(repo_index=repos.index('user_default'),
-                                                pkg_id='sprotile') == {'FINISHED'}
-    folder = Path(bpy.utils.user_resource('EXTENSIONS', path='user_default'))/'sprotile'
+    assert uninstall_extension() == {'FINISHED'}
+    _, folder = extension_destination()
     assert not folder.exists()
 
 
@@ -115,19 +176,17 @@ def _():
     import sys
     if not PREVIOUS:
         raise AssertionError('SPROTILE_PREVIOUS_PACKAGE (the rollback release ZIP) was not supplied')
-    assert bpy.ops.extensions.package_install_files(filepath=PREVIOUS, repo='user_default',
-                                                    enable_on_install=True) == {'FINISHED'}
+    assert install_extension(PREVIOUS) == {'FINISHED'}
     assert addon_utils.check(MODULE)[1], 'the previous release did not start'
     old_version = addon_utils.module_bl_info(sys.modules[MODULE])['version']
     assert old_version < tuple(map(int, version.split('.'))), old_version
     scene = bpy.context.scene
     scene.sprotile_tile_size = 32
     # Installing over an enabled copy, in the same session, as a user updating does.
-    assert bpy.ops.extensions.package_install_files(filepath=str(archive), repo='user_default',
-                                                    enable_on_install=True) == {'FINISHED'}
+    assert install_extension(archive) == {'FINISHED'}
     assert addon_utils.check(MODULE)[1], 'not enabled after the update'
     assert addon_utils.module_bl_info(sys.modules[MODULE])['version'] == tuple(map(int, version.split('.')))
-    folder = Path(bpy.utils.user_resource('EXTENSIONS', path='user_default'))/'sprotile'
+    _, folder = extension_destination()
     left = {path.relative_to(folder).as_posix() for path in folder.rglob('*')
             if path.is_file() and '__pycache__' not in path.parts}
     assert left == {'blender_manifest.toml', 'LICENSE', f'Sprotile-{version}-Notes.txt'} | set(sources), left
@@ -136,9 +195,7 @@ def _():
     assert bpy.types.VIEW3D_PT_sprotile_main is sys.modules[MODULE + '.panel'].VIEW3D_PT_sprotile_main
     assert scene.sprotile_tile_size == 32
     addon_utils.disable(MODULE, default_set=True)
-    repos = [r.module for r in bpy.context.preferences.extensions.repos]
-    assert bpy.ops.extensions.package_uninstall(repo_index=repos.index('user_default'),
-                                                pkg_id='sprotile') == {'FINISHED'}
+    assert uninstall_extension() == {'FINISHED'}
     assert not folder.exists()
 
 LEGACY = os.environ.get('SPROTILE_LEGACY_PACKAGE')
@@ -148,17 +205,17 @@ UPSTREAM = os.environ.get('SPROTILE_UPSTREAM_LEGACY')
 def check_legacy_upgrade(old_copy, expected_version, *, remove_first=False):
     import sys
     assert old_copy, 'the legacy add-on fixture was not supplied'
+    destination = legacy_destination()
     assert bpy.ops.preferences.addon_install(filepath=old_copy, overwrite=True) == {'FINISHED'}
+    require_legacy_module(destination)
     assert addon_utils.enable('sprotile', default_set=True) is not None
-    installed = Path(sys.modules['sprotile'].__file__).resolve()
-    assert installed.is_relative_to(Path(os.environ['BLENDER_USER_RESOURCES']).resolve())
+    require_path(sys.modules['sprotile'].__file__, destination)
     if expected_version is not None:
         assert addon_utils.module_bl_info(sys.modules['sprotile'])['version'] == expected_version
     assert bpy.types.MESH_OT_sprotile_map_selected.__module__ == 'sprotile'
     # Blender's installer shows the guard's message as an error report.
     try:
-        bpy.ops.extensions.package_install_files(filepath=str(archive), repo='user_default',
-                                                 enable_on_install=True)
+        install_extension(archive)
     except RuntimeError as error:
         assert 'another copy is already loaded' in str(error) and 'Preferences > Add-ons' in str(error)
     else:
@@ -168,25 +225,17 @@ def check_legacy_upgrade(old_copy, expected_version, *, remove_first=False):
     assert bpy.types.MESH_OT_sprotile_map_selected.__module__ == 'sprotile'
     assert hasattr(bpy.context.scene, 'sprotile_tile_size')
     addon_utils.disable('sprotile', default_set=True)
-    repos = [r.module for r in bpy.context.preferences.extensions.repos]
-    repo_index = repos.index('user_default')
     if remove_first:
-        # The Preferences operator redraws its area even in a background run.
-        area = bpy.context.window.screen.areas[0]
-        with bpy.context.temp_override(area=area):
-            assert bpy.ops.preferences.addon_remove(module='sprotile') == {'FINISHED'}
+        assert remove_legacy() == {'FINISHED'}
         assert not any(module.__name__ == 'sprotile' for module in addon_utils.modules(refresh=True))
-        assert bpy.ops.extensions.package_uninstall(repo_index=repo_index, pkg_id='sprotile') == {'FINISHED'}
-        assert bpy.ops.extensions.package_install_files(filepath=str(archive), repo='user_default',
-                                                        enable_on_install=True) == {'FINISHED'}
+        assert uninstall_extension() == {'FINISHED'}
+        assert install_extension(archive) == {'FINISHED'}
     else:
         assert addon_utils.enable(MODULE, default_set=True) is not None
-        area = bpy.context.window.screen.areas[0]
-        with bpy.context.temp_override(area=area):
-            assert bpy.ops.preferences.addon_remove(module='sprotile') == {'FINISHED'}
+        assert remove_legacy() == {'FINISHED'}
     assert bpy.types.VIEW3D_PT_sprotile_main.__module__.startswith(MODULE + '.')
     addon_utils.disable(MODULE, default_set=True)
-    assert bpy.ops.extensions.package_uninstall(repo_index=repo_index, pkg_id='sprotile') == {'FINISHED'}
+    assert uninstall_extension() == {'FINISHED'}
     sys.modules.pop('sprotile', None)
 
 

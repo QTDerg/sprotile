@@ -389,6 +389,41 @@ def test_black_key_sheet_keeps_source_png_and_base():
         assert scene.sprotile_blend_b.image == keyed and scene.sprotile_blend_a.image == base
 
 
+def test_image_retarget_invalidates_same_size_scan():
+    import numpy as np
+    scene, base = setup()
+    scene.sprotile_overlay_source = 'SHEET'
+    scene.sprotile_overlay_sheet_size = 16
+    with tempfile.TemporaryDirectory() as folder:
+        paths = [Path(folder) / name for name in ('grass.png', 'snow.png')]
+        writer = bpy.data.images.new('Retarget fixture', 48, 16, alpha=True)
+        for path, col in zip(paths, (2, 0)):
+            rgba = np.ones((16, 48, 4), dtype=np.float32)
+            rgba[:, 16 * col:16 * col + 8, 3] = 0
+            writer.pixels.foreach_set(rgba.ravel())
+            writer.file_format, writer.filepath_raw = 'PNG', str(path)
+            writer.save()
+        bpy.data.images.remove(writer)
+        image = bpy.data.images.load(str(paths[0]), check_existing=False)
+        scene.sprotile_overlay_sheet = image
+        addon.capture_blend_tile(scene, 'B', base)
+        before = tile_state(scene.sprotile_blend_b)
+        assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+        assert [(c.col, c.row) for c in scene.sprotile_overlay_cells] == [(2, 0)]
+        # Renaming the datablock is harmless. Replacing its file is a different source,
+        # even though Blender keeps the same Image ID, dimensions and colour settings.
+        image.name = 'Renamed loaded sheet'
+        assert addon.scan_matches(scene, image)
+        image.filepath = str(paths[1])
+        image.reload()
+        assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'CANCELLED'}
+        assert tile_state(scene.sprotile_blend_b) == before
+        assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+        assert [(c.col, c.row) for c in scene.sprotile_overlay_cells] == [(0, 0)]
+        assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
+        assert scene.sprotile_blend_b.image == image and scene.sprotile_blend_b.col == 0
+
+
 def test_scan_settings():
     scene, image = setup()
     assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
@@ -412,7 +447,37 @@ def test_scan_settings():
     assert '1 px' in addon.empty_scan_hint(image, 1)
 
 
+def test_rebased_source_and_old_scan():
+    scene, _base = setup()
+    with tempfile.TemporaryDirectory() as folder:
+        directory = Path(folder)
+        path = directory / 'sheet.png'
+        write_sheet(path)
+        scene.sprotile_overlay_source = 'SHEET'
+        scene.sprotile_overlay_sheet_size = 16
+        image = bpy.data.images.load(str(path), check_existing=False)
+        scene.sprotile_overlay_sheet = image
+        assert bpy.ops.wm.save_as_mainfile(filepath=str(directory / 'first.blend')) == {'FINISHED'}
+        image.filepath = bpy.path.relpath(str(path))
+        assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+        subfolder = directory / 'scenes'
+        subfolder.mkdir()
+        saved = str(subfolder / 'second.blend')
+        assert bpy.ops.wm.save_as_mainfile(filepath=saved, relative_remap=True) == {'FINISHED'}
+        assert bpy.ops.wm.open_mainfile(filepath=saved) == {'FINISHED'}
+        scene = bpy.context.scene
+        assert Path(bpy.path.abspath(scene.sprotile_overlay_sheet.filepath)).resolve() == path.resolve()
+        assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
+        captured = tile_state(scene.sprotile_blend_b)
+        scene.property_unset('sprotile_overlay_scan_origin')  # a scan saved before source tracking
+        assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'CANCELLED'}
+        assert tile_state(scene.sprotile_blend_b) == captured
+        assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+        assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
+
+
 run('image settings invalidate results and old scans require a refresh', test_scan_settings)
+run('replacing the source file of a same-size sheet invalidates its old cells', test_image_retarget_invalidates_same_size_scan)
 run('scan finds exactly the two overlay cells', test_scan_finds_two)
 run('kind filter lists one', test_filter_by_kind)
 run('Use as B sets B, Overlay style and Per Face', test_use_as_b)
@@ -430,6 +495,7 @@ run('low-memory scan preserves edited packed pixels, source file, RGB, thumbnail
 run('Open Sheet preserves both captures, then Use as B uses the separate grid', test_open_sheet_and_choose_one_cell)
 run('missing sheet preserves B and whole-PNG capture keeps its layout', test_cancelled_sheet_and_whole_png)
 run('a black-key sheet keeps the original PNG and base capture', test_black_key_sheet_keeps_source_png_and_base)
+run('a rebased relative image path survives Save As and legacy scans refresh safely', test_rebased_source_and_old_scan)
 report = dict(blender=bpy.app.version_string, passed=sum(r['passed'] for r in results),
               total=len(results), results=results)
 (HERE / 'overlay_browser_results.json').write_text(json.dumps(report, indent=2))

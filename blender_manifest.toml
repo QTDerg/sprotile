@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sprotile"
-version = "6.3.1"
+version = "6.3.2"
 name = "Sprotile"
 tagline = "Map atlas tiles and blend two textures across mesh patches"
 maintainer = "CrystalFissure"

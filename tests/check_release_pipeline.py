@@ -168,6 +168,23 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Release inputs'):
                     collect_validation.collect_run(folder, 'source', 'inputs')
 
+    def test_child_environment_replaces_inherited_profile_and_temporary_paths(self):
+        outside = str(self.root/'existing-profile')
+        profile = self.root/'isolated-profile'
+        inherited = dict.fromkeys(('BLENDER_USER_RESOURCES', 'BLENDER_USER_CONFIG', 'BLENDER_USER_SCRIPTS',
+                                   'BLENDER_USER_EXTENSIONS', 'BLENDER_USER_DATAFILES', 'TEMP', 'TMP', 'TMPDIR'),
+                                  outside)
+        original = dict(inherited, BLENDER_SYSTEM_SCRIPTS='bundled-scripts', PATH='existing-path')
+        with patch.dict(os.environ, original, clear=True):
+            env = runner.blender_environment(profile)
+            self.assertEqual(dict(os.environ), original)
+        self.assertEqual({key for key in env if key.startswith('BLENDER_USER_')}, {'BLENDER_USER_RESOURCES'})
+        self.assertEqual(env['BLENDER_USER_RESOURCES'], str(profile.resolve()))
+        self.assertEqual({env[name] for name in ('TEMP', 'TMP', 'TMPDIR')}, {str(profile.resolve()/'temp')})
+        self.assertTrue((profile/'temp').is_dir())
+        self.assertEqual(env['BLENDER_SYSTEM_SCRIPTS'], 'bundled-scripts')
+        self.assertEqual(env['PATH'], 'existing-path')
+
     def test_standalone_entry_point_installs_without_rerunning_feature_suites(self):
         with (patch.object(sys, 'argv', ['package_release.py', '--no-downloads']),
               patch.object(runner, 'select_blenders', return_value=(self.executables, self.versions)),

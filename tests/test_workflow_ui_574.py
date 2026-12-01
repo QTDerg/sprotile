@@ -74,7 +74,6 @@ def test_deferred_previews_are_bounded_and_cleaned():
     assert not addon._clipboard_previews and not addon._clipboard_preview_pending
     assert not bpy.app.timers.is_registered(addon.process_clipboard_previews)
 
-
 @patch.object(addon, 'OVERLAY_THUMBNAIL_READ_LIMIT', 1)
 @patch.object(addon, 'OVERLAY_THUMBNAIL_BUDGET', 144)
 def test_selected_overlay_preview_is_deferred_and_composites_alpha():
@@ -95,14 +94,7 @@ def test_selected_overlay_preview_is_deferred_and_composites_alpha():
     second = addon.overlay_thumbnail_pixels(atlas, 16, 1, 0)
     assert first.shape == second.shape == (2, 2, 4)
     assert first.nbytes + second.nbytes + 2 * 8 <= 144
-    scene.sprotile_overlay_scan_image = atlas
-    scene.sprotile_overlay_scan_grid = (33, 17, 16)
-    scene.sprotile_overlay_scan_alpha = atlas.alpha_mode
-    scene.sprotile_overlay_scan_space = atlas.colorspace_settings.name
-    scene.sprotile_overlay_cells.clear()
-    for col in range(2):
-        item = scene.sprotile_overlay_cells.add()
-        item.col, item.row, item.kind = col, 0, 'extra'
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
     scene.sprotile_overlay_kind = 'ALL'
     scene.sprotile_overlay_index = 0
     slot = 'overlay_cell'
@@ -171,9 +163,123 @@ def test_selected_overlay_preview_is_deferred_and_composites_alpha():
     assert key not in addon._clipboard_previews
 
 
+@patch.object(addon, 'OVERLAY_THUMBNAIL_READ_LIMIT', 1)
+@patch.object(addon, 'OVERLAY_THUMBNAIL_BUDGET', 4096)
+def test_large_browser_b_uses_scan_pixels_with_capture_transforms():
+    scene = bpy.context.scene
+    scene.sprotile_overlay_source = 'SHEET'
+    scene.sprotile_overlay_sheet_size = 16
+    atlas = bpy.data.images.new('Captured overlay thumbnail', width=33, height=17, alpha=True)
+    scene.sprotile_overlay_sheet = atlas
+    atlas.pixels.foreach_set([
+        channel for y in range(17) for x in range(33)
+        for channel in ((float(x >= 8), float(y >= 9), 0., float(y >= 9)))
+    ])
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    scene.sprotile_overlay_kind = 'ALL'
+    scene.sprotile_overlay_index = 0
+    assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
+    record = scene.sprotile_blend_b
+    record.rotation, record.flip_u, record.flip_v, record.inset_px = 90, True, True, 2.
+    key = (scene.session_uid, 'b')
+    with patch.object(addon, 'image_rgb_sampler', side_effect=AssertionError('Large browser B fell back to RNA')):
+        tile, signature = addon.clipboard_preview_source(scene, 'b')
+        sampler = addon.clipboard_pixel_sampler(tile, signature[-1])
+        # Independently compare the capture transform against the stored cell's nearest samples.
+        pixels = addon.overlay_thumbnail_pixels(atlas, 16, 0, 0)
+        for uv in ((.01, .02), (.15, .91), (.73, .28), (.98, .99)):
+            u, v = addon.apply_tile_transform(*uv, 90, True, True)
+            x, y = int((2. + 12. * u) * pixels.shape[1] / 16), int((2. + 12. * v) * pixels.shape[0] / 16)
+            assert sampler(uv) == tuple(pixels[y, x])
+        addon._clipboard_preview_pending[key] = signature
+        assert addon.process_clipboard_previews() is None
+        assert addon._clipboard_previews[key][1].startswith('1:')
+        addon.clear_overlay_thumbnail_cache()
+        addon.invalidate_clipboard_slot(scene, 'b')
+        _, signature = addon.clipboard_preview_source(scene, 'b')
+        addon._clipboard_preview_pending[key] = signature
+        assert addon.process_clipboard_previews() is None
+        assert addon._clipboard_previews[key][1] == ''
+        assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+        assert key not in addon._clipboard_previews
+        _, signature = addon.clipboard_preview_source(scene, 'b')
+        addon._clipboard_preview_pending[key] = signature
+        assert addon.process_clipboard_previews() is None
+        assert addon._clipboard_previews[key][1].startswith('1:')
+
+
+def test_manual_and_small_b_previews_keep_full_resolution():
+    scene = bpy.context.scene
+    scene.sprotile_overlay_source = 'SHEET'
+    scene.sprotile_overlay_sheet_size = scene.sprotile_tile_size = 16
+    scene.sprotile_tile_mode = 'FULL'
+    atlas = bpy.data.images.new('Manual B capture fixture', width=32, height=16, alpha=True)
+    scene.sprotile_overlay_sheet = atlas
+    atlas.pixels.foreach_set([
+        channel for y in range(16) for x in range(32)
+        for channel in ((0., 1., 0., float(x >= 16 or y >= 8)))
+    ])
+    assert bpy.ops.mesh.sprotile_scan_overlay_cells() == {'FINISHED'}
+    assert [(item.col, item.row) for item in scene.sprotile_overlay_cells] == [(0, 0)]
+    assert bpy.ops.mesh.sprotile_use_overlay_cell() == {'FINISHED'}
+    assert addon.overlay_thumbnail_pixels(atlas, 16, 0, 0) is not None
+    with patch.object(addon, 'image_rgb_sampler', wraps=addon.image_rgb_sampler) as full_sampler:
+        tile, signature = addon.clipboard_preview_source(scene, 'b')
+        assert addon.clipboard_pixel_sampler(tile, signature[-1])((.25, .75)) == (0., 1., 0., 1.)
+        assert full_sampler.call_count == 1
+        with patch.object(addon, 'OVERLAY_THUMBNAIL_READ_LIMIT', 1):
+            addon.clear_overlay_thumbnail_cache()
+            scene.sprotile_active_col, scene.sprotile_active_row = 1, 0
+            addon.capture_blend_tile(scene, 'B', atlas)
+            tile, signature = addon.clipboard_preview_source(scene, 'b')
+            assert addon.clipboard_pixel_sampler(tile, signature[-1])((.25, .75)) == (0., 1., 0., 1.)
+            assert full_sampler.call_count == 2
+            # The coordinate is listed, but results from a different file origin cannot guard it.
+            scene.sprotile_overlay_scan_origin = 'Another origin'
+            scene.sprotile_active_col = 0
+            addon.capture_blend_tile(scene, 'B', atlas)
+            tile, signature = addon.clipboard_preview_source(scene, 'b')
+            assert addon.clipboard_pixel_sampler(tile, signature[-1])((.25, .75)) == (0., 1., 0., 1.)
+            assert full_sampler.call_count == 3
+
+
+def test_image_preview_invalidation_covers_other_scenes_and_source_retargets():
+    scene = bpy.context.scene
+    image = bpy.data.images.new('Shared preview invalidation', width=16, height=16, alpha=True)
+    unrelated = bpy.data.images.new('Unrelated preview invalidation', width=16, height=16, alpha=True)
+    other = bpy.data.scenes.new('Other preview scene')
+    try:
+        addon.use_cell_as_b(scene, image, 0, 0, cell_size=16)
+        addon.use_cell_as_b(other, image, 0, 0, cell_size=16)
+        other.sprotile_tile_size = 16
+        addon.capture_blend_tile(other, 'A', unrelated)
+        keys = (scene.session_uid, 'b'), (other.session_uid, 'b'), (other.session_uid, 'a')
+        _, captured = addon.clipboard_preview_source(scene, 'b')
+        _, other_capture = addon.clipboard_preview_source(other, 'b')
+        _, distinct = addon.clipboard_preview_source(other, 'a')
+        addon._clipboard_preview_pending[keys[0]] = captured
+        addon._clipboard_previews[keys[1]] = (other_capture, 'cached')
+        addon._clipboard_previews[keys[2]] = (distinct, 'other')
+        addon.invalidate_image_previews(image)
+        assert keys[0] not in addon._clipboard_preview_pending
+        assert keys[1] not in addon._clipboard_previews
+        assert addon._clipboard_previews[keys[2]] == (distinct, 'other')
+        image.filepath_raw = '//source-a.png'
+        _, before = addon.clipboard_preview_source(scene, 'b')
+        image.filepath_raw = '//source-b.png'
+        _, after = addon.clipboard_preview_source(scene, 'b')
+        assert before != after
+    finally:
+        bpy.data.scenes.remove(other)
+        addon._clipboard_preview_pending.clear()
+        addon._clipboard_previews.clear()
+
 results=[]
 for test in (test_edit_hides_capture_and_new_exposes_apply,test_save_this_blend_ignores_next_tiles_and_does_not_rename_clipboard,
-             test_deferred_previews_are_bounded_and_cleaned,test_selected_overlay_preview_is_deferred_and_composites_alpha):
+             test_deferred_previews_are_bounded_and_cleaned,test_selected_overlay_preview_is_deferred_and_composites_alpha,
+             test_large_browser_b_uses_scan_pixels_with_capture_transforms,
+             test_manual_and_small_b_previews_keep_full_resolution,
+             test_image_preview_invalidation_covers_other_scenes_and_source_retargets):
     try:test()
     except Exception:
         traceback.print_exc();results.append(dict(name=test.__name__,passed=False,traceback=traceback.format_exc()))

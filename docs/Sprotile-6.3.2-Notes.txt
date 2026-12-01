@@ -1,0 +1,29 @@
+Sprotile 6.3.2
+Blender 4.4 or later
+
+Atlas setup and UV maps
+Use Practice Atlas and Set Up Atlas activate the UV map that the new
+atlas material reads. This fixes the first tile appearing unchanged
+when a mesh previously had a lightmap or another editing UV active.
+The status message names the render UV when setup switches maps.
+If an earlier setup material was rewired to a different UV or its atlas
+was disconnected, new faces get a fresh material. Existing faces keep
+the artist's edited material.
+
+Overlay Browser and thumbnails
+Replacing an image's source file requires a rescan, even when the new
+sheet has exactly the same dimensions and colour settings. Renaming
+the Blender image keeps the scan. Scans saved in 6.3.1 and earlier
+need one refresh. Rescanning also refreshes A and B thumbnails that
+use the image.
+
+A B cell chosen from a large scanned sheet reuses the reduced scan
+pixels for its thumbnail, including turns, flips and inset. This avoids
+another large pixel read immediately after using Scan with Less Memory.
+
+Release checks
+The Blender test runner isolates its profile and temporary paths when
+custom user directories are configured. Install and upgrade tests verify
+their destinations before writing or removing an add-on.
+
+Drag Sprotile-6.3.2.zip into Blender to update the extension.

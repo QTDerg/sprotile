@@ -14,7 +14,7 @@ For an install-tested release ZIP, run the command below with Blender 4.4, 5.1 a
 python -B tests/run_quality_suite.py --package
 ```
 
-The runner uses isolated Blender profiles and test meshes. Per-suite logs go into `tests/results/`, and `validation.json` records the runtime results. A successful package run writes the ZIP and its installation report to `dist/`. For the Python-only tests of the release runner, use `python -B tests/check_release_pipeline.py`.
+The runner gives each Blender process its own profile and temporary directory, including when your shell sets custom Blender user paths. The installer checks the active extension repository and legacy add-on paths before it changes them. Per-suite logs go into `tests/results/`, and `validation.json` records the runtime results. A successful package run writes the ZIP and its installation report to `dist/`. For the Python-only tests of the release runner, use `python -B tests/check_release_pipeline.py`.
 
 ## Run one workflow
 
@@ -28,15 +28,15 @@ Use the same command with any of the following scripts. Each suite creates its o
 
 | Script | Coverage |
 | --- | --- |
-| `test_atlas_setup.py` | First tile, bundled practice atlas through overlay placement, material reuse, failure rollback and Undo |
+| `test_atlas_setup.py` | First tile, render UV selection, practice atlas through overlay placement, compatible material reuse, failure rollback and Undo |
 | `test_quick_start_ui.py` | Quick start transitions, preferences, Paint B and Path |
 | `test_paint_and_path.py` | Painted areas, path placement, updating, replacing and removing paths |
 | `test_seam_and_hints.py` | Seams, preservation of neighbouring blends and panel guidance |
 | `test_shared_blend.py` | Shared materials, stored face data, rollback and Undo |
 | `test_compact_storage.py` | UV storage, opening older blends and FBX export |
-| `test_overlay_browser.py` | Atlas scans, filters, edited images, rescan selection, stale alpha and colour settings, tile bounds, pixel colours and thumbnails |
+| `test_overlay_browser.py` | Atlas scans, filters, file replacements, relative paths after Save As, stale alpha and colour settings, tile bounds, pixel colours and thumbnails |
 | `test_overlay_maker.py` | Soft-edged overlays and preparing UVs for Unreal |
 | `test_external_overlay_workflows.py` | External overlay cell size through placement, turning, copying, saving, Join and rollback |
 | `test_overlay_sheet_render.py` | Rendered pixels from two overlay cells before and after reopening the packed project |
-| `test_workflow_ui_574.py` | Editing controls and deferred cell previews |
+| `test_workflow_ui_574.py` | Editing controls, deferred previews, large captured B cells and rescan invalidation across scenes |
 | `test_blend_library_auto.py` | Automatic preset reuse and preserving editable source grids |

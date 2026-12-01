@@ -1,7 +1,9 @@
 """Read complete atlas cells in picker order and classify those that mix clear and solid texels."""
 
 from collections import OrderedDict
+from hashlib import blake2s
 from math import isqrt
+from os.path import normpath
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -39,8 +41,20 @@ def classify_colour(rgb):
     return 'extra'
 
 
+def image_origin(image):
+    """Identify a replacement file on the same Image ID, including library-relative paths."""
+    path = image.filepath
+    if not path:
+        return image.source
+    import bpy
+    path = normpath(bpy.path.abspath(path, library=image.library))
+    # Save As can rebase a relative path. Compare its resolved spelling without adding
+    # a second absolute workstation path to a portable .blend.
+    return image.source + ':' + blake2s(path.encode('utf-8', 'surrogatepass'), digest_size=16).hexdigest()
+
+
 def scan_key(image, cell):
-    return image.session_uid, tuple(image.size), image.filepath, image.alpha_mode, image.colorspace_settings.name, cell
+    return image.session_uid, tuple(image.size), image_origin(image), image.alpha_mode, image.colorspace_settings.name, cell
 
 
 def clear_overlay_thumbnail_cache():

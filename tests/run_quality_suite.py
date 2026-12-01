@@ -48,6 +48,18 @@ def short(version):
 TIMEOUT = 330
 
 
+def blender_environment(profile):
+    profile = profile.resolve()
+    temporary = profile/'temp'
+    temporary.mkdir(parents=True)
+    env = {name: value for name, value in os.environ.items()
+           if not name.upper().startswith('BLENDER_USER_') and name.upper() not in {'TEMP', 'TMP', 'TMPDIR'}}
+    # Explicit category paths win over BLENDER_USER_RESOURCES in Blender.
+    env.update(BLENDER_USER_RESOURCES=str(profile), PYTHONDONTWRITEBYTECODE='1',
+               TEMP=str(temporary), TMP=str(temporary), TMPDIR=str(temporary))
+    return env
+
+
 def launch(executable, work, script, log, env):
     command = [str(executable), '--background', '--factory-startup', '--disable-autoexec',
                '-t', '2', '--python-exit-code', '1', '--python', str(work/'tests'/script)]
@@ -89,8 +101,7 @@ def run_suites(executable, version, scratch, run_date, workers, baseline):
         def run(script):
             result = out/result_filename(script.name)
             result.unlink(missing_ok=True)
-            env = dict(os.environ, BLENDER_USER_RESOURCES=str(sandbox/'profiles'/script.stem),
-                       PYTHONDONTWRITEBYTECODE='1')
+            env = blender_environment(sandbox/'profiles'/script.stem)
             log = out/(script.stem+'.log')
             uses_render = 'bpy.ops.render.render' in script.read_text(encoding='utf-8-sig')
             if uses_render:
@@ -142,8 +153,8 @@ def check_package(executable, version, scratch, archive, validation):
         backups = sorted((ROOT/'backups').glob('Sprotile-*.zip'), key=zip_version)
         legacy = [path for path in backups if not is_extension_zip(path)]
         previous = [path for path in backups if is_extension_zip(path)]
-        env = dict(os.environ, BLENDER_USER_RESOURCES=str(sandbox/'install'),
-                   SPROTILE_PACKAGE=str(archive), PYTHONDONTWRITEBYTECODE='1')
+        env = blender_environment(sandbox/'install')
+        env.update(SPROTILE_PACKAGE=str(archive))
         if legacy:
             # The last pre-Extension release, for the old-copy-still-enabled check.
             env['SPROTILE_LEGACY_PACKAGE'] = str(legacy[-1])

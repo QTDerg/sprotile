@@ -8,6 +8,7 @@ import uuid
 import base64
 import zlib
 from array import array
+from bisect import bisect_left
 from bpy.props import StringProperty, EnumProperty, BoolProperty
 from . import state
 
@@ -154,10 +155,32 @@ def stored_preview_icon(key,text):
     return item
 
 
+def invalidate_image_previews(image):
+    """Discard cached and queued clipboard thumbnails of an explicitly rescanned image."""
+    uid = image.session_uid
+    for key, (signature, _payload) in list(_clipboard_previews.items()):
+        if signature[0] == uid:
+            del _clipboard_previews[key]
+    for key, signature in list(_clipboard_preview_pending.items()):
+        if signature[0] == uid:
+            del _clipboard_preview_pending[key]
+
+
+def scan_lists_cell(scene, image, origin, grid, col, row):
+    if (scene.sprotile_overlay_scan_image != image or scene.sprotile_overlay_scan_origin != origin
+            or tuple(scene.sprotile_overlay_scan_grid) != grid):
+        return False
+    cells = scene.sprotile_overlay_cells
+    # Scan results are stored in row-major order, even when the overlay list filters them.
+    index = bisect_left(cells, (row, col), key=lambda cell: (cell.row, cell.col))
+    return index < len(cells) and (cells[index].row, cells[index].col) == (row, col)
+
+
 def clipboard_preview_source(scene,slot):
+    from .overlay_scan import OVERLAY_THUMBNAIL_READ_LIMIT, image_origin, overlay_thumbnail_pixels
+
     if slot == 'overlay_cell':
         from .overlay_browser import scan_matches, selected_overlay_cell
-        from .overlay_scan import OVERLAY_THUMBNAIL_READ_LIMIT, overlay_thumbnail_pixels
 
         image = scene.sprotile_overlay_scan_image
         item = selected_overlay_cell(scene)
@@ -177,26 +200,48 @@ def clipboard_preview_source(scene,slot):
         # Blender's RNA slice can copy the entire float buffer before returning the requested rows.
         if pixels is None and width * height * 16 > OVERLAY_THUMBNAIL_READ_LIMIT:
             raise ValueError('Scan the atlas to refresh the thumbnail')
-        u, v, du, dv = tile_uv_bounds(item.col, item.row, cell, cell, width, height, inset_px=0.0)
+        bounds = tile_uv_bounds(item.col, item.row, cell, cell, width, height, inset_px=0.0)
+        u, v, du, dv = bounds
         tile = dict(image=image, atlas_width=width, atlas_height=height, sample_uv=(du, 0., u, 0., dv, v),
-                    preview_pixels=pixels)
+                    preview_pixels=pixels, preview_bounds=bounds)
+        origin = image_origin(image)
         show_alpha = True
     else:
-        tile=tile_as_sample(validated_blend_tile(getattr(scene,'sprotile_blend_'+slot)))
-        image=tile['image']
+        record = validated_blend_tile(getattr(scene, 'sprotile_blend_' + slot))
+        tile = tile_as_sample(record)
+        image = tile['image']
         show_alpha = slot == 'b' and scene.sprotile_blend_defaults.edge_style == 'OVERLAY'
-    return tile,(image.session_uid,tile['atlas_width'],tile['atlas_height'],tuple(tile['sample_uv']),image.is_dirty,
-                 image.alpha_mode,image.colorspace_settings.name,show_alpha)
+        origin = image_origin(image)
+        width, height = record['atlas_width'], record['atlas_height']
+        cell = record['width_px']
+        if (show_alpha and not record['is_sampled'] and cell == record['height_px']
+                and width * height * 16 > OVERLAY_THUMBNAIL_READ_LIMIT):
+            col, row = record['col'], record['row']
+            pixels = overlay_thumbnail_pixels(image, cell, col, row)
+            if pixels is not None:
+                tile['preview_pixels'] = pixels
+                tile['preview_bounds'] = tile_uv_bounds(col, row, cell, cell, width, height, inset_px=0.0)
+            elif scan_lists_cell(scene, image, origin, (width, height, cell), col, row):
+                tile['preview_requires_scan'] = True
+    return tile,(image.session_uid,origin,tile['atlas_width'],tile['atlas_height'],
+                 tuple(tile['sample_uv']),image.is_dirty,image.alpha_mode,image.colorspace_settings.name,show_alpha)
 
 
 def clipboard_pixel_sampler(tile, show_alpha):
     """Sample in local tile coordinates, using reduced scan pixels when present."""
+    if tile.get('preview_requires_scan'):
+        raise ValueError('Scan the atlas to refresh the thumbnail')
     pixels = tile.get('preview_pixels')
     if pixels is not None:
         height, width = pixels.shape[:2]
+        origin_u, origin_v, span_u, span_v = tile['preview_bounds']
+        coefficients = tile['sample_uv']
 
         def sample(uv):
-            r, g, b, alpha = pixels[int(uv[1] * height), int(uv[0] * width)]
+            u, v = affine_uv(coefficients, uv)
+            x = max(0, min(width - 1, int((u - origin_u) * width / span_u)))
+            y = max(0, min(height - 1, int((v - origin_v) * height / span_v)))
+            r, g, b, alpha = pixels[y, x]
             return float(r), float(g), float(b), min(1.0, max(0.0, float(alpha)))
 
         return sample

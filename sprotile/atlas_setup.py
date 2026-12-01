@@ -7,10 +7,11 @@ import bpy
 from bpy.props import BoolProperty, StringProperty
 
 from .blend_settings import BLEND_ORIGINAL_MATERIAL, SHARED_PATCH_ID
-from .blend_storage import face_is_blended
+from .blend_shader import shared_atlas_node
+from .blend_storage import check_atlas_reads_render_map, face_is_blended, render_uv_name
 from .core import MATERIALS_ALWAYS_USE_NODES
 from .draw import tag_redraw_view3d
-from .tiles import atlas_for_material_index, image_from_material, image_size, is_editable_mesh
+from .tiles import atlas_for_material_index, edit_mesh_objects, image_size, is_editable_mesh
 
 PRACTICE_ATLAS = Path(__file__).with_name('assets') / 'practice-atlas.png'
 
@@ -55,16 +56,29 @@ def new_atlas_material(image):
     return material
 
 
+def atlas_setup_slot_matches(mesh, slot, image):
+    material = slot.material
+    if slot.link != 'DATA' or material is None or not material.get('sprotile_atlas_material'):
+        return False
+    try:
+        texture = shared_atlas_node(material, image)
+        check_atlas_reads_render_map(mesh, texture)
+    except ValueError:
+        return False
+    return True
+
+
 def assign_atlas(obj, bm, faces, image):
     mesh = obj.data
     previous_slots = [(f, f.material_index) for f in faces]
     old_index, old_active = obj.active_material_index, bm.faces.active
+    uv_layers = mesh.uv_layers
+    old_uv_name = uv_layers.active.name if uv_layers.active is not None else None
     original_count = len(mesh.materials)
-    # Reuse only a setup material already on this mesh. An artist's other material may use the same image.
-    slot = next((i for i, s in enumerate(obj.material_slots) if s.link == 'DATA' and s.material and
-                 s.material.get('sprotile_atlas_material') and image_from_material(s.material) == image), None)
+    slot = next((i for i, s in enumerate(obj.material_slots) if atlas_setup_slot_matches(mesh, s, image)), None)
     material = None
     new_uv = None
+    switched_uv = None
     try:
         if slot is None:
             material = new_atlas_material(image)
@@ -74,6 +88,11 @@ def assign_atlas(obj, bm, faces, image):
             mesh.materials.append(material)
         if not bm.loops.layers.uv:
             new_uv = bm.loops.layers.uv.new('UVMap')
+        # The atlas samples the render UV while ordinary mapping writes the active edit UV.
+        render = uv_layers[render_uv_name(mesh)]
+        if uv_layers.active != render:
+            uv_layers.active = render
+            switched_uv = render.name
         for face in faces:
             face.material_index = slot
         if old_active not in faces:
@@ -86,6 +105,8 @@ def assign_atlas(obj, bm, faces, image):
         bm.faces.active = old_active
         if new_uv is not None:
             bm.loops.layers.uv.remove(new_uv)
+        elif switched_uv is not None and old_uv_name is not None:
+            uv_layers.active = uv_layers[old_uv_name]
         while len(mesh.materials) > original_count:
             mesh.materials.pop(index=len(mesh.materials) - 1)
         obj.active_material_index = old_index
@@ -93,6 +114,7 @@ def assign_atlas(obj, bm, faces, image):
             bpy.data.materials.remove(material)
         bmesh.update_edit_mesh(mesh, loop_triangles=False, destructive=False)
         raise
+    return switched_uv
 
 
 class MESH_OT_sprotile_setup_atlas(bpy.types.Operator):
@@ -150,7 +172,7 @@ class MESH_OT_sprotile_setup_atlas(bpy.types.Operator):
                 raise ValueError('Blender could not read pixels from that image')
             if self.practice and not image.packed_file:
                 image.pack()
-            assign_atlas(obj, bm, faces, image)
+            switched_uv = assign_atlas(obj, bm, faces, image)
         except (OSError, RuntimeError, ValueError, MemoryError) as error:
             if image is not None and image.as_pointer() not in existing and not image.users:
                 bpy.data.images.remove(image)
@@ -161,8 +183,14 @@ class MESH_OT_sprotile_setup_atlas(bpy.types.Operator):
             scene.sprotile_tile_size, scene.sprotile_tile_mode = 64, 'FULL'
             scene.sprotile_active_col, scene.sprotile_active_row = 0, 0
         tag_redraw_view3d()
-        message = f'{image.name} assigned to {len(faces)} face(s). Open Picker to choose a tile'
+        message = f'{image.name} assigned to {len(faces)} face(s)'
         if skipped:
             message += f' ({skipped} already textured)'
+        if switched_uv is not None:
+            message += f'. Activated render UV "{switched_uv}" for mapping'
+        if any(other.data != obj.data and other.data.total_face_sel for other in edit_mesh_objects(context)):
+            message += '. Setup applies to the active mesh only. Set up any other selected untextured faces before mapping'
+        else:
+            message += '. Open Picker to choose a tile'
         self.report({'INFO'}, message)
         return {'FINISHED'}

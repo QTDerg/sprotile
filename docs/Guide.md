@@ -54,6 +54,8 @@ If the picker grid cuts through your own artwork, set **Map Tiles > Tile Size** 
 
 Drag the right edge to resize the picker. Drag blank space inside it to move it horizontally. **Recently-used Tiles** recalls picks from the current atlas. **Pipette** or **Alt+P** samples the active selected face. For a placed regular tile, select its face and use **Alt+R** or **Alt+Shift+R** to turn it.
 
+On a mesh with several UV maps, atlas setup activates the render UV map so your next mapping appears on the material. If it switches maps, the status message names the map it selected. Setup acts on the active mesh when editing several meshes together.
+
 ## Fit one tile across a patch
 
 Select the patch faces and choose a **Patch Method** before clicking **Map as Patch**.
@@ -91,7 +93,9 @@ Under **Patch Fit**, choose how the projected outline fills the tile. If adjacen
 
 For a single cutout that fills a PNG, choose **Open PNG as B**. **Soften B** generates a soft edge from a captured tile. For artwork with a pure black background, the PNG file selector also offers **Pure black key**.
 
-Scan again after editing or reloading the sheet. Changing **Alpha Mode** or **Color Space** also requires a fresh scan before **Use as B** becomes available. Saved scans from earlier releases need one rescan. Previously placed blends keep their captured tiles. Your selected coordinates stay selected if the cell still matches the filter. If the scan is empty, check **Alpha Mode** first. **None** tells Blender to ignore transparency. A 1 px grid cell cannot contain both a clear and a solid pixel. A qualifying cell has at least one pixel below 50% alpha and one at or above 50%. Incomplete cells along the right and bottom edges are skipped. On large images, rescanning restores previews after reopening a file. Pack external images into the Blender file or keep their paths available when moving the project.
+Scan again after painting or reloading the sheet. Replacing its source file, changing **Alpha Mode** or changing **Color Space** also requires a fresh scan before **Use as B** becomes available. Saved scans from 6.3.1 and earlier need one rescan. Your selected coordinates stay selected if the cell still matches the filter. Rescanning refreshes the A and B thumbnails that use this image, including captures in other scenes.
+
+If the scan is empty, check **Alpha Mode** first. **None** tells Blender to ignore transparency. A 1 px grid cell cannot contain both a clear and a solid pixel. A qualifying cell has at least one pixel below 50% alpha and one at or above 50%. Incomplete cells along the right and bottom edges are skipped. A B tile captured from a large scan can reuse its reduced preview. Rescanning restores those previews after reopening a file. Pack external images into the Blender file or keep their paths available when moving the project.
 
 ## Export blends to Unreal
 
