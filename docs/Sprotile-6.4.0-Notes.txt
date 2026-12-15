@@ -1,0 +1,28 @@
+Sprotile 6.4.0
+Blender 4.4 or later
+
+SEARCHABLE HELP
+Press F3 and choose Search Sprotile Help, or use Map Tiles > Quick Help.
+The illustrated guide opens locally in your browser. Search the steps,
+tool names, keyboard shortcuts, common problems and release notes offline.
+For a first exercise, put brick and one leaf on the default cube.
+The practice floor lesson shows how to draw a path and blend adjacent tiles.
+
+PICKER AND PAINT
+After moving the view or pressing Home, A and B capture the tile under
+the pointer even if the mouse has not moved.
+In Edit Mode, Clear Painting with no selected faces leaves the paint alone.
+Paint B explains how to adjust overlays with Opacity. Use it on ordinary
+shared blends or fresh faces. A placed blend keeps its existing B.
+Soften B explains how to write the PNG after saving a packed project.
+
+SEAMS AND SELECTION
+In Face Select, Blend This Seam requires neighbouring selected faces.
+Only matching tiles on the same atlas participate at a seam corner.
+One side and Other side act separately on each selected tile pair.
+Feather stays available when switching from Overlay cell to Blend a seam.
+Choosing a hidden or missing blend row preserves the previous selection.
+Renamed seams keep their seam label in Blends on This Mesh.
+
+INSTALL
+Drag Sprotile-6.4.0.zip into Blender and confirm the update.

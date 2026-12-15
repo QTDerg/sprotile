@@ -50,7 +50,7 @@ _CHANGE_HANDLERS = ('depsgraph_update_post', 'undo_post', 'redo_post')
 
 
 PATCH_STYLE_ICONS = {'PLAIN': 'IPO_LINEAR', 'GRASS': 'STRANDS', 'SNOW': 'FREEZE', 'PATH': 'CURVE_PATH',
-                     'OVERLAY': 'IMAGE_RGB_ALPHA', 'PATH_BRUSH': 'BRUSH_DATA'}
+                     'OVERLAY': 'IMAGE_RGB_ALPHA', 'PATH_BRUSH': 'BRUSH_DATA', 'SEAM': 'MOD_EDGESPLIT'}
 _patch_overview_cache = {}
 
 
@@ -99,27 +99,33 @@ def path_groups(mesh):
     (PATH_PAINT_ATTRIBUTE > 0) that touch at a corner form one path, whatever their patch ids (a seam made by Blend
     This Seam is grouped the same way, apart from any path it touches); the lowest patch id
     with a record stands for it, so the list shows one row per path instead of one per edge face."""
+    return _path_groups_and_seams(mesh)[0]
+
+
+def _path_groups_and_seams(mesh):
+    """Return group membership and seam IDs without relying on user-editable patch names."""
     if mesh.is_editmode:
         bm = bmesh.from_edit_mesh(mesh)
         paint, patch = bm.faces.layers.int.get(PATH_PAINT_ATTRIBUTE), bm.faces.layers.int.get(SHARED_PATCH_ID)
         if paint is None or patch is None:
-            return {}
+            return {}, set()
         # BMVerts themselves: vertices made in this Edit Mode session can all have index -1.
-        pairs = [(face[patch], tuple((vert, face[paint] == SEAM) for vert in face.verts)) for face in bm.faces
+        pairs = [(face[patch], face[paint] == SEAM, tuple(face.verts)) for face in bm.faces
                  if face[paint] and face[patch] > 0]
     else:
         paint, patch = mesh.attributes.get(PATH_PAINT_ATTRIBUTE), mesh.attributes.get(SHARED_PATCH_ID)
         count = len(mesh.polygons)
         if (paint is None or patch is None or paint.domain != 'FACE' or patch.domain != 'FACE'
+                or paint.data_type != 'INT' or patch.data_type != 'INT'
                 or len(paint.data) != count or len(patch.data) != count):
-            return {}
+            return {}, set()
         flags, ids = array('i', [0]) * count, array('i', [0]) * count
         paint.data.foreach_get('value', flags)
         patch.data.foreach_get('value', ids)
-        pairs = [(ids[i], tuple((vertex, flags[i] == SEAM) for vertex in mesh.polygons[i].vertices))
+        pairs = [(ids[i], flags[i] == SEAM, mesh.polygons[i].vertices[:])
                  for i in range(count) if flags[i] and ids[i] > 0]
     if not pairs:
-        return {}
+        return {}, set()
     parent = list(range(len(pairs)))
 
     def root(item):
@@ -127,15 +133,18 @@ def path_groups(mesh):
             parent[item] = parent[parent[item]]
             item = parent[item]
         return item
-    owner = {}
-    for position, (_identifier, vertices) in enumerate(pairs):
+    path_vertices, seam_vertices, seam_ids = {}, {}, set()
+    for position, (identifier, is_seam, vertices) in enumerate(pairs):
+        owner = seam_vertices if is_seam else path_vertices
+        if is_seam:
+            seam_ids.add(identifier)
         for vertex in vertices:
             other = owner.setdefault(vertex, position)
             a, b = root(position), root(other)
             if a != b:
                 parent[max(a, b)] = min(a, b)
     components = {}
-    for position, (identifier, _vertices) in enumerate(pairs):
+    for position, (identifier, _seam, _vertices) in enumerate(pairs):
         components.setdefault(root(position), set()).add(identifier)
     recorded = {record.patch_id for record in mesh.sprotile_blend_patches}
     result = {}
@@ -145,7 +154,7 @@ def path_groups(mesh):
             lead = min(listed)
             for identifier in identifiers:
                 result.setdefault(identifier, lead)   # an id shared by two separate paths stays with the first
-    return result
+    return result, seam_ids
 
 
 def live_patch_records(mesh, overview=None):
@@ -159,11 +168,11 @@ def live_patch_records(mesh, overview=None):
     return records
 
 
-def patch_list_visibility(mesh, name_filter='', overview=None, paths=None):
+def patch_list_visibility(mesh, name_filter='', overview=None, groups=None):
     """Which patch records the list shows: live ones, matching the name filter, and for a path only the record that
     stands for it. Caches counts for drawing (a path's row counts all its faces)."""
     overview = blend_patch_overview(mesh) if overview is None else overview
-    paths = path_groups(mesh) if paths is None else paths
+    paths, seam_ids = _path_groups_and_seams(mesh) if groups is None else groups
     if paths:
         overview = dict(overview)
         totals = {}
@@ -172,7 +181,7 @@ def patch_list_visibility(mesh, name_filter='', overview=None, paths=None):
             total = totals.get(lead, (0, 0))
             totals[lead] = (total[0] + count, total[1] + hidden)
         for lead, (count, hidden) in totals.items():
-            overview[lead] = (count, hidden, 'PATH_BRUSH')
+            overview[lead] = (count, hidden, 'SEAM' if lead in seam_ids else 'PATH_BRUSH')
     if len(_patch_overview_cache) > 16:
         _patch_overview_cache.clear()   # only the meshes being drawn need an entry
     _patch_overview_cache[mesh.as_pointer()] = overview
@@ -188,9 +197,9 @@ class SPROTILE_UL_blend_patches(bpy.types.UIList):
     def filter_items(self, context, data, propname):
         items = getattr(data, propname)
         overview = draw_cached('overview', data, lambda: blend_patch_overview(data))
-        paths = draw_cached('paths', data, lambda: path_groups(data))
+        groups = draw_cached('paths', data, lambda: _path_groups_and_seams(data))
         flags = [self.bitflag_filter_item if shown else 0
-                 for shown in patch_list_visibility(data, self.filter_name, overview, paths)]
+                 for shown in patch_list_visibility(data, self.filter_name, overview, groups)]
         order = bpy.types.UI_UL_list.sort_items_by_name(items, 'name') if self.use_filter_sort_alpha else []
         return flags, order
 
@@ -200,8 +209,8 @@ class SPROTILE_UL_blend_patches(bpy.types.UIList):
         row.label(text='', icon=PATCH_STYLE_ICONS[style])
         row.prop(item, 'name', text='', emboss=False)
         label = f'{count} face' + ('s' if count != 1 else '')
-        if style == 'PATH_BRUSH':
-            label = ('seam, ' if item.name.startswith('Seam ') else 'path, ') + label
+        if style in {'PATH_BRUSH', 'SEAM'}:
+            label = ('seam, ' if style == 'SEAM' else 'path, ') + label
         if hidden:
             label += f' ({hidden} hidden)'
         row.label(text=label)
@@ -263,38 +272,69 @@ class MESH_OT_sprotile_select_blend_patch(bpy.types.Operator):
         if not patch_id:
             self.report({'WARNING'}, 'Choose a blend in the list first')
             return {'CANCELLED'}
-        if obj.mode != 'EDIT':
-            bpy.ops.object.mode_set(mode='EDIT')
-        bm = bmesh.from_edit_mesh(obj.data)
-        layer = bm.faces.layers.int.get(SHARED_PATCH_ID)
+        mesh = obj.data
+        editing = obj.mode == 'EDIT'
+        if editing:
+            bm = bmesh.from_edit_mesh(mesh)
+            layer = bm.faces.layers.int.get(SHARED_PATCH_ID)
+            faces = bm.faces
+        else:
+            layer = mesh.attributes.get(SHARED_PATCH_ID)
+            if layer is not None and (layer.domain != 'FACE' or layer.data_type != 'INT'
+                                      or len(layer.data) != len(mesh.polygons)):
+                layer = None
+            faces = mesh.polygons
         if layer is None:
             self.report({'WARNING'}, 'This mesh has no shared blends')
             return {'CANCELLED'}
         # A path's row stands for every patch the Path brush made for that path.
-        paths = path_groups(obj.data)
+        paths = path_groups(mesh)
         lead = paths.get(patch_id)
         wanted = {identifier for identifier, owner in paths.items() if owner == lead} if lead is not None else {patch_id}
+        # A stale or all-hidden row must not clear the current selection or switch modes. A visible copy also needs
+        # to keep the listed id when Separate Blend Copies runs below, even if an earlier copy is hidden.
+        visible, hidden = None, 0
+        for face in faces:
+            identifier = face[layer] if editing else layer.data[face.index].value
+            if identifier not in wanted:
+                continue
+            if face.hide:
+                hidden += 1
+            elif visible is None:
+                visible = face
+                break
+        if visible is None:
+            self.report({'WARNING'}, f'All {hidden} faces of this blend are hidden; reveal them with Alt+H'
+                        if hidden else 'No faces use this blend any more')
+            return {'CANCELLED'}
+        if not editing:
+            index = visible.index
+            bpy.ops.object.mode_set(mode='EDIT')
+            bm = bmesh.from_edit_mesh(mesh)
+            bm.faces.ensure_lookup_table()
+            layer = bm.faces.layers.int.get(SHARED_PATCH_ID)
+            visible = bm.faces[index]
         # Copies made by duplicating or joining get their own rows, so this selects only the listed blend.
-        separated = separate_blend_copies(obj.data, bm, [patch_id]) if obj.data.library is None and lead is None else 0
-        if not self.extend:
-            for element in (*bm.verts, *bm.edges, *bm.faces):
-                element.select = False
-        first, selected, hidden = None, 0, 0
+        separated = separate_blend_copies(mesh, bm, [patch_id], keep=(visible,)) if mesh.library is None and lead is None else 0
+        targets, hidden = [], 0
         for face in bm.faces:
             if face[layer] not in wanted:
                 continue
             if face.hide:
                 hidden += 1
-                continue
-            face.select_set(True)
-            selected += 1
-            if first is None or (face[layer] == patch_id and first[layer] != patch_id):
-                first = face
-        if first is None:
-            bmesh.update_edit_mesh(obj.data, loop_triangles=False, destructive=False)
+            else:
+                targets.append(face)
+        if not targets:
             self.report({'WARNING'}, f'All {hidden} faces of this blend are hidden; reveal them with Alt+H'
                         if hidden else 'No faces use this blend any more')
             return {'CANCELLED'}
+        if not self.extend:
+            for element in (*bm.verts, *bm.edges, *bm.faces):
+                element.select = False
+        first = next((face for face in targets if face[layer] == patch_id), targets[0])
+        for face in targets:
+            face.select_set(True)
+        selected = len(targets)
         bm.faces.active = first
         bm.select_flush_mode()
         bmesh.update_edit_mesh(obj.data, loop_triangles=False, destructive=False)

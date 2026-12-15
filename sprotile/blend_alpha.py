@@ -277,6 +277,10 @@ class MESH_OT_sprotile_paint_alpha(bpy.types.Operator):
                         raise ValueError('Paint B needs Shared Material. Deselect Separate Material blend faces first')
                 fresh = [face.index for face in selected if patch is None or not face[patch]]
                 kept = [face for face in selected if patch is not None and face[patch]]
+                # Overlay opacity comes from B's image alpha, bypassing the painted Tint stage.
+                flags = bm.faces.layers.int.get(SHARED_PATCH_FLAGS)
+                if flags is not None and any(face[flags] & OVERLAY_FLAG for face in kept):
+                    raise ValueError('Deselect overlay faces before painting B. Use Edit Blend > Opacity to fade an overlay')
                 reused = len(kept)
                 if fresh and scene.sprotile_blend_b.image is None:
                     self.report({'WARNING'}, 'Capture B first: the tile that painting shows')
@@ -294,6 +298,16 @@ class MESH_OT_sprotile_paint_alpha(bpy.types.Operator):
                 if not any(ids):
                     self.report({'WARNING'}, 'Nothing to paint on yet: in Edit Mode select the faces, then click Paint B')
                     return {'CANCELLED'}
+                flags = mesh.attributes.get(SHARED_PATCH_FLAGS)
+                if (flags is not None and flags.domain == 'FACE' and flags.data_type == 'INT'
+                        and len(flags.data) == len(ids)):
+                    values = array('i', [0]) * len(ids)
+                    flags.data.foreach_get('value', values)
+                    for index, bits in enumerate(values):
+                        if bits & OVERLAY_FLAG:
+                            ids[index] = 0
+                    if not any(ids):
+                        raise ValueError('Overlays use image alpha. Use Edit Blend > Opacity to fade an overlay')
                 slots = array('i', [0]) * len(ids)
                 mesh.polygons.foreach_get('material_index', slots)
                 used = sorted({slot for slot, value in zip(slots, ids) if value})
@@ -405,7 +419,10 @@ class MESH_OT_sprotile_clear_alpha(bpy.types.Operator):
             if layer is None:
                 self.report({'WARNING'}, 'Tint is not a corner colour attribute')
                 return {'CANCELLED'}
-            faces = [face for face in bm.faces if face.select and not face.hide] or [f for f in bm.faces if not f.hide]
+            faces = [face for face in bm.faces if face.select and not face.hide]
+            if not faces:
+                self.report({'WARNING'}, 'Select faces to clear their painting')
+                return {'CANCELLED'}
             for face in faces:
                 for loop in face.loops:
                     colour = loop[layer]
@@ -434,7 +451,11 @@ class MESH_OT_sprotile_clear_alpha(bpy.types.Operator):
                 setattr(entry, channel, (*colour[:3], 1.0))
                 count += 1
             mesh.update()
-        self.report({'INFO'}, f'Cleared painting on {count} corner{"s" if count != 1 else ""}')
+        if mesh.color_attributes[TINT_ATTRIBUTE].domain == 'POINT':
+            unit = 'vertex' if count == 1 else 'vertices'
+        else:
+            unit = 'corner' if count == 1 else 'corners'
+        self.report({'INFO'}, f'Cleared painting on {count} {unit}')
         return {'FINISHED'}
 
 
@@ -494,7 +515,7 @@ def draw_alpha_controls(layout, settings, context, paint_task=False):
 
 # Names from other Sprotile modules, used when functions run (see __init__.py).
 from .blend_shader import edge_node, linked_output, restore_edge_support, shared_nodes, validate_shared_grass
-from .blend_settings import SHARED_MATERIAL_TAG, SHARED_PATCH_ID
+from .blend_settings import OVERLAY_FLAG, SHARED_MATERIAL_TAG, SHARED_PATCH_FLAGS, SHARED_PATCH_ID
 from .tiles import edit_mesh_objects
 from .hints import action_blocker, draw_blocker
 from .blend_shared import apply_shared_texture_blend, rollback_shared_blends

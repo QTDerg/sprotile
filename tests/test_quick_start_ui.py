@@ -95,6 +95,12 @@ def test_task_switch_places_the_selected_kind_of_blend():
     assert (controls.edge_style, controls.tiles, controls.path) == ('OVERLAY', 'FACE', False)
     scene.sprotile_blend_task = 'CUSTOM'
     assert (controls.edge_style, controls.tiles, controls.path) == ('OVERLAY', 'FACE', False)
+    scene.sprotile_blend_settings_source = 'NEW'
+    scene.sprotile_blend_task = 'SEAM'
+    panel = draw()
+    assert {'feather_percent', 'smooth', 'sprotile_seam_sides'} <= {name for _, name in panel.props}
+    assert 'mesh.sprotile_blend_seam' in [op for op, _ in panel.ops]
+    scene.sprotile_blend_task = 'CUSTOM'
 
 
 def test_paint_b_remains_available_with_separate_material_setting():
@@ -192,8 +198,23 @@ def test_picker_button_follows_viewport():
             addon.VIEW3D_PT_sprotile_main.draw(SimpleNamespace(layout=layout), context)
         assert [name for name, args in layout.ops] == ['mesh.sprotile_preview_' + operator]
 
+def test_quick_help_links_to_the_installed_guide():
+    layout = Layout()
+    layout.panel = lambda *args, **kw: (layout, layout)
+    context = SimpleNamespace(scene=bpy.context.scene, active_object=None, area=object())
+    addon.VIEW3D_PT_sprotile_main.draw(SimpleNamespace(layout=layout), context)
+    assert any(name == 'wm.sprotile_documentation' for name, _ in layout.ops)
+    guide = Path(__file__).resolve().parents[1]/'sprotile'/'assets'/'guide.html'
+    assert guide.is_file()
+    # Exercise the real registered operator without launching a browser in background tests.
+    with patch.object(addon.panel, 'bpy') as api:
+        api.ops.wm.path_open.return_value = {'FINISHED'}
+        assert bpy.ops.wm.sprotile_documentation() == {'FINISHED'}
+        api.ops.wm.path_open.assert_called_once_with(filepath=str(guide))
+
 results=[]
-for test in (test_tasks_set_new_blend_settings,test_custom_keeps_full_layout_and_tasks_use_advanced,test_paint_tasks_have_their_own_button,
+for test in (test_quick_help_links_to_the_installed_guide,
+             test_tasks_set_new_blend_settings,test_custom_keeps_full_layout_and_tasks_use_advanced,test_paint_tasks_have_their_own_button,
              test_preferences_hide_paths_and_overlays,test_panel_polls_follow_preferences,test_prefs_helper_is_safe_without_an_installed_addon,
              test_map_tiles_sidebar_opens_picker_without_workspace_button,test_picker_button_follows_viewport,test_task_switch_places_the_selected_kind_of_blend,
              test_paint_b_remains_available_with_separate_material_setting,

@@ -18,6 +18,10 @@ package = runner.package_release
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_bundled_guide_is_current(self):
+        script = Path(__file__).resolve().parents[1]/'docs'/'build_guide.py'
+        subprocess.run([sys.executable, '-B', str(script), '--check'], check=True)
+
     def setUp(self):
         temporary = self.enterContext(tempfile.TemporaryDirectory(dir=runner.ROOT.parent))
         self.root = Path(temporary)
@@ -48,6 +52,8 @@ class ReleaseTests(unittest.TestCase):
         self.atlas = self.source.parent/'assets'/'practice-atlas.png'
         self.atlas.parent.mkdir()
         self.atlas.write_bytes(b'practice atlas fixture')
+        self.guide = self.atlas.with_name('guide.html')
+        self.guide.write_bytes(b'<h1>Sprotile guide</h1>')
         self.validation = dict(version='6.0.0', date='2026-11-19', total=3, total_passed=3,
                                all_passed=True, runs=[dict(blender=version, all_passed=True)
                                                       for version in self.versions],
@@ -97,7 +103,7 @@ class ReleaseTests(unittest.TestCase):
     def test_public_checkout_build_matches_candidate_bytes_with_other_timestamps(self):
         public = self.root/'public'
         build_script = Path(package.__file__).with_name('build.py')
-        for path in [package.MANIFEST, self.root/'LICENSE', self.notes, self.source, self.atlas]:
+        for path in [package.MANIFEST, self.root/'LICENSE', self.notes, self.source, self.atlas, self.guide]:
             copy = public/path.relative_to(self.root)
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, copy)

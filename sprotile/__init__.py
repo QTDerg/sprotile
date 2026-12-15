@@ -13,7 +13,7 @@ constants while their modules load.
 
 bl_info = {
     "name": "Sprotile",
-    "version": (6, 3, 4),
+    "version": (6, 4, 0),
     "author": "QTDerg, CrystalFissure",
     "blender": (4, 4, 0),
     "location": "View3D > Sidebar > Sprotile | View3D > Toolbar (Edit Mode)",
@@ -54,7 +54,7 @@ from .picker import (
 from .brush import (
     MESH_OT_sprotile_brush_paint, MESH_OT_sprotile_brush_size, MESH_WT_sprotile_paint_tool, paint_tool_icon,
 )
-from .panel import VIEW3D_PT_sprotile_main
+from .panel import VIEW3D_PT_sprotile_main, WM_OT_sprotile_documentation
 from .atlas_setup import MESH_OT_sprotile_setup_atlas
 from .blend_settings import (
     MESH_OT_sprotile_mark_corner, SprotileBlendControls, SprotileBlendPreset, SprotileBlendTile,
@@ -192,6 +192,7 @@ def _sprotile_load_post(_dummy):
 
 classes = (
     SprotilePreferences,
+    WM_OT_sprotile_documentation,
     MESH_OT_sprotile_setup_atlas,
     MESH_OT_sprotile_preview_helper,
     MESH_OT_sprotile_pipette,

@@ -18,7 +18,8 @@ def build(root, output_directory=None):
     if not (source/'__init__.py').is_file():
         raise FileNotFoundError(source/'__init__.py')
     notes = root/'docs'/f'Sprotile-{version}-Notes.txt'
-    members = [manifest, *sorted(source.glob('*.py')), source/'assets'/'practice-atlas.png', root/'LICENSE', notes]
+    members = [manifest, *sorted(source.glob('*.py')), source/'assets'/'practice-atlas.png',
+               source/'assets'/'guide.html', root/'LICENSE', notes]
     destination = root/'dist' if output_directory is None else output_directory
     destination.mkdir(exist_ok=True)
     archive = destination/f'Sprotile-{version}.zip'

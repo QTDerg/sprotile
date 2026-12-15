@@ -24,6 +24,7 @@ version = validation['version']
 archive = Path(os.environ.get('SPROTILE_PACKAGE', str(ROOT/f'dist/Sprotile-{version}.zip')))
 sources = {path.name: path.read_bytes() for path in source_files(ROOT/'sprotile')}
 sources['assets/practice-atlas.png'] = (ROOT/'sprotile/assets/practice-atlas.png').read_bytes()
+sources['assets/guide.html'] = (ROOT/'sprotile/assets/guide.html').read_bytes()
 manifest_path = ROOT/'sprotile'/'blender_manifest.toml'
 manifest = tomllib.loads(manifest_path.read_text(encoding='utf-8'))
 MODULE = 'bl_ext.user_default.sprotile'
@@ -157,6 +158,7 @@ def _():
         assert getattr(bpy.types, panel).__module__.startswith(MODULE + '.'), panel
     assert getattr(bpy.types, 'VIEW3D_PT_atlas_mapper', None) is None
     assert not hasattr(bpy.types, 'SCREEN_OT_sprotile_workspace')
+    assert bpy.ops.wm.sprotile_documentation.get_rna_type().name == 'Search Sprotile Help'
 
 
 @check('disable and uninstall leave nothing behind')
@@ -267,6 +269,7 @@ def _():
     _, folder = extension_destination()
     require_path(sys.modules[MODULE].__file__, folder/'__init__.py')
     assert (folder/'assets'/'practice-atlas.png').is_file()
+    assert (folder/'assets'/'guide.html').read_bytes() == sources['assets/guide.html']
     assert uninstall_extension() == {'FINISHED'}
 
 

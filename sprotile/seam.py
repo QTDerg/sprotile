@@ -70,15 +70,9 @@ def seam_plan(obj, bm, scene, edges=None, sides='BOTH'):
         return tiles[face.index]
     if edges is None:
         edges = [edge for edge in bm.edges if edge.select and not edge.hide]
-        # Selected FACES mean "the seam between these": only the edges they share, not every edge around them
-        # (two faces picked across a seam blend across that one edge). Edges picked on their own are used as they are.
-        # Only in Face Select: in Edge Select every selected edge was picked on purpose, even where a face happens
-        # to have all its edges selected.
         if bm.select_mode == {'FACE'}:
-            between = [edge for edge in edges
-                       if len(edge.link_faces) > 1 and all(face.select for face in edge.link_faces if not face.hide)]
-            if between:
-                edges = between
+            # An isolated selected face has no shared edge. Its perimeter is only a seam in Edge Select.
+            edges = [edge for edge in edges if all(face.select for face in edge.link_faces if not face.hide)]
     seam_edges = []
     for edge in edges:
         faces = [face for face in edge.link_faces if not face.hide]
@@ -87,34 +81,32 @@ def seam_plan(obj, bm, scene, edges=None, sides='BOTH'):
         first, second = tile(faces[0]), tile(faces[1])
         if first is None or second is None or first == second:
             continue
+        if first[0] != second[0]:
+            read.problems['different atlases'] += 1
+            continue
         seam_edges.append((edge, faces))
-    seam_vertices = {vert for edge, _faces in seam_edges for vert in edge.verts}
-    votes = {}
-    for _edge, (first, second) in seam_edges:
-        # The face across a seam edge decides; faces that only touch the seam at a corner follow their neighbours.
-        votes.setdefault(first.index, Counter())[tile(second)] += 100
-        votes.setdefault(second.index, Counter())[tile(first)] += 100
-    for vert in seam_vertices:
-        around = [face for face in vert.link_faces if not face.hide and tile(face) is not None]
-        for face in around:
-            for other in around:
-                if tile(other) != tile(face):
-                    votes.setdefault(face.index, Counter())[tile(other)] += 1
-    partner = {}
-    for index, counter in votes.items():
-        # The same image only: Shared Material blends two tiles of one atlas.
-        choices = [(count, repr(key[1:]), key) for key, count in counter.items() if key[0] == tiles[index][0]]
-        if choices:
-            partner[index] = max(choices)[2]
-    level = 0.5
-    if sides != 'BOTH' and partner:
-        # One side only: those faces fade all the way into the other tile at the seam, and the faces across it
-        # are left as they are. "First" is the tile that sorts first, so the choice is the same every time.
-        first = min((tiles[index] for index in partner), key=lambda tile: (tile[0].name,) + tile[1:])
-        partner = {index: tile for index, tile in partner.items() if (tiles[index] == first) == (sides == 'FIRST')}
-        level = 1.0
-    targets = {index: [level if loop.vert in seam_vertices else 0.0 for loop in bm.faces[index].loops]
-               for index in partner}
+    # Only tiles meeting on an actual seam edge can vote. At a junction a third tile
+    # may touch the same vertex, yet have no part in the selected transition.
+    direct, corners = {}, {}
+    for edge, (first, second) in seam_edges:
+        for face, other in ((first, second), (second, first)):
+            source, destination = tile(face), tile(other)
+            # Choose a side per tile pair, even when several unrelated seams are selected.
+            if sides != 'BOTH' and (source[1:] < destination[1:]) != (sides == 'FIRST'):
+                continue
+            direct.setdefault(face.index, Counter())[destination] += 1
+            for vert in edge.verts:
+                corners.setdefault(vert, {}).setdefault(source, Counter())[destination] += 1
+    votes = dict(direct)
+    for vert, pairs in corners.items():
+        for face in vert.link_faces:
+            if face.index not in direct and tile(face) in pairs:
+                votes.setdefault(face.index, Counter()).update(pairs[tile(face)])
+    partner = {index: max(counts, key=lambda dest: (counts[dest], dest[1:])) for index, counts in votes.items()}
+    level = 0.5 if sides == 'BOTH' else 1.0
+    # A face has one B tile, but its fade still follows every selected border of its own tile.
+    targets = {index: [level if tiles[index] in corners.get(loop.vert, {}) else 0.0
+                       for loop in bm.faces[index].loops] for index in partner}
     return partner, targets, len(seam_edges), read
 
 
@@ -148,9 +140,13 @@ def blend_seam(context, obj, edges=None):
     bm = bmesh.from_edit_mesh(mesh)
     partner, targets, edge_count, read = seam_plan(obj, bm, scene, edges, scene.sprotile_seam_sides)
     if not edge_count:
+        if read.problems['different atlases']:
+            raise ValueError('Select a seam between two tiles on the same atlas')
         if read.problems:
             raise ValueError('The faces beside the selected edges do not each show one tile of the atlas grid; '
                              'check Tile Size, or map them first')
+        if edges is None and bm.select_mode == {'FACE'}:
+            raise ValueError('Select neighbouring faces with different tiles, or select their border in Edge Select')
         raise ValueError('Select the edges where two different tiles meet')
     path_layer(mesh, bm, create=False)   # refuses a reserved name before anything changes, and creates nothing yet
     record = scene.sprotile_blend_b

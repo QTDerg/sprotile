@@ -1,10 +1,16 @@
-# Sprotile
+# Sprotile 6.4.0
 
 Sprotile maps tiles from a texture atlas onto meshes in Blender 4.4 and later. Paint individual faces, fit one tile across a patch, or blend two tiles along a path or seam.
 
+**[Search tutorials, guides and shortcuts](sprotile/assets/guide.html)** · [Read the illustrated guide](docs/Guide.md) · [6.4.0 changes](docs/Sprotile-6.4.0-Notes.txt)
+
+In Blender, press **F3** and choose **Search Sprotile Help**, or open **Sprotile → Map Tiles → Quick Help**. Search works offline. Try **soft brush**, **old tile**, **Alt+P** or **empty scan**. Click the search box or press **/** to browse by topic type. Press **Esc** to return to your article.
+
+When browsing the repository on GitHub, download the HTML file and open it locally to use search. The [Markdown guide](docs/Guide.md) has the same steps and pictures.
+
 ## Install
 
-1. Download the named `Sprotile-<version>.zip` under **Assets** on the [Releases page](https://github.com/QTDerg/sprotile/releases/latest). To build an installer from a checkout, run `python build.py` from the repository root with Python 3.11 or later. It writes the ZIP to `dist/`.
+1. For this development version, use `dist/Sprotile-6.4.0.zip` or run `python build.py` in this checkout with Python 3.11 or later. The latest published version at the start of this work was [6.3.4](https://github.com/QTDerg/sprotile/releases/tag/v6.3.4). Use the named extension ZIP under **Assets** for that version.
 2. If you're upgrading from the original single-file add-on, including upstream 5.3, disable and remove it in **Edit > Preferences > Add-ons**, then restart Blender. If you already use the Sprotile Extension, install the new ZIP over it.
 3. Drag the ZIP into Blender and follow the installation prompt. You can also select **Install from Disk** from the menu in **Edit > Preferences > Get Extensions**.
 
@@ -18,9 +24,15 @@ If Blender reports `module loaded with no associated file` after installing an o
 
 ## Paint a decal from a separate sheet
 
-Capture the mesh tile as A, then choose **Separate Sheet** in **Texture Blend > Overlay Browser**. Pick an image or open a PNG and set the size of its cells. Scan, select a cell, and click **Use as B**. The sheet and mesh atlas can use different tile sizes. [Overlay walkthrough](docs/Guide.md#layer-an-overlay)
+1. Choose **Texture Blend → Quick start → Overlay cell**. Pick the background in the atlas and click **Capture A**.
+2. In **Overlay Browser**, choose **Separate Sheet**. Open the PNG and set **Cell Size** to the size of one decal. The mesh atlas keeps its own grid.
+3. Click **Scan Overlay Cells**, select a row and click **Use as B**. Select the destination faces and click **Apply Blend**. [Overlay walkthrough](docs/Guide.md#layer-an-overlay)
 
-For large 8-bit sheets, **Scan with Less Memory** trades a temporary disk copy for lower peak RAM. The practice lesson uses a small atlas and walks through placing a leaf on a brick cube. [Practice lesson](docs/Guide.md#put-brick-and-a-leaf-on-a-cube) · [6.3.4 patch notes](docs/Sprotile-6.3.4-Notes.txt) · [Blender release checks](tests/README.md)
+For large 8-bit sheets, **Scan with Less Memory** trades a temporary disk copy for lower peak RAM. [Practice on a cube](docs/Guide.md#put-brick-and-a-leaf-on-a-cube) · [Draw a path](docs/Guide.md#paint-paths-and-blend-seams) · [Blender release checks](tests/README.md)
+
+## Maintain the guide
+
+Edit [Guide.md](docs/Guide.md), then run `python -B docs/build_guide.py`. The generator combines each topic, its keyword comment, the supplied illustrations, the Unreal shader and 6.x notes into one self-contained HTML file. For a new topic, add its heading slug to the appropriate group in [build_guide.py](docs/build_guide.py). Run `python -B docs/build_guide.py --check` before packaging to catch missing or stale content. The extension includes the generated guide.
 
 ## Credits
 

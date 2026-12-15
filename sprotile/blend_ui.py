@@ -137,6 +137,9 @@ def update_blend_task(scene, _context=None):
         controls.tiles, controls.path = 'FACE', False
         scene.sprotile_blend_material_mode = 'SHARED'
     elif task == 'SEAM':
+        # Seams use straight fades. A previous Overlay task hid Feather and
+        # Smooth Feather, even though the operator still read their values.
+        controls.edge_style, controls.path, controls.alpha_shaping = 'PLAIN', False, False
         scene.sprotile_blend_material_mode = 'SHARED'
 
 
@@ -144,12 +147,12 @@ def update_blend_task(scene, _context=None):
 _TASK_HINTS = {
     'FADE': 'Capture A and B, select the faces, Apply Blend',
     'EDGE': 'A is the grass or snow tile, B the ground; select the faces, Apply Blend',
-    'OVERLAY': 'Pick B in the Overlay Browser below (or Open PNG as B), select the faces, Apply Blend',
+    'OVERLAY': 'Capture the base tile as A. Choose an overlay with Use as B or Open PNG as B, select faces and click Apply Blend.',
     'PATH': 'Select the row of faces the path runs along; Capture A and B, Apply Blend',
     'PAINTED': 'Capture B and select the faces to paint. New paint areas keep their current tiles underneath.',
     'PATH_BRUSH': 'Capture B for the path, then drag with Path Brush. The ground supplies tile A.',
-    'SEAM': 'Map your tiles first. Select the edge loop where two tiles meet (or the faces on both sides of it), '
-            'then Blend This Seam. No capture needed'}
+    'SEAM': 'Select the shared edge or two neighbouring faces with different tiles from the same atlas. '
+            'Choose a side and click Blend This Seam.'}
 
 
 def draw_quick_start(layout, scene, allow):

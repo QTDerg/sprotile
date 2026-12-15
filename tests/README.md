@@ -2,7 +2,7 @@
 
 ## Run a release check from a fresh checkout
 
-Use Python 3.11 or later and an installed Blender executable. From the repository root, this command runs all 67 runtime suites on one version.
+Use Python 3.11 or later and an installed Blender executable. Run `python -B docs/build_guide.py --check` to check that the bundled help matches its source. If you edited the guide, rebuild it with `python -B docs/build_guide.py`. From the repository root, the following command runs all 67 runtime suites on one version.
 
 ```sh
 python -B tests/run_quality_suite.py --blender "/path/to/blender"
@@ -29,7 +29,9 @@ Use the same command with any of the following scripts. Each suite creates its o
 | Script | Coverage |
 | --- | --- |
 | `test_atlas_setup.py` | First tile, render UV selection, practice atlas through overlay placement, compatible material reuse, failure rollback and Undo |
-| `test_quick_start_ui.py` | Quick start transitions, preferences, Paint B and Path |
+| `test_quick_start_ui.py` | Offline help entry point and file, Quick start transitions, preferences, Paint B and Path |
+| `test_blend_list.py` | Hidden and stale row selection, visible copies, counts and filters |
+| `test_speed_and_tools.py` | Picker capture after panning, brush controls, UV selection and Undo |
 | `test_paint_and_path.py` | Painted areas, neighbouring paths with different tiles, partial clear, border refitting and rollback |
 | `test_painted_alpha.py` | Paint B preflight and rollback, masked clear, Tint RGB, brush strength and Vertex Paint controls |
 | `test_adversarial_brush.py` | Occlusion, repainting reassigned faces, preservation of artist attributes, stroke cancellation |

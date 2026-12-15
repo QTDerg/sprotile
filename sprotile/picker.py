@@ -609,10 +609,13 @@ class MESH_OT_sprotile_preview_helper(bpy.types.Operator):
                 return {'RUNNING_MODAL'}
             # A and B over a tile capture it for a blend, as Capture A and Capture B do. Anywhere else (off the
             # grid, or with blends switched off in the preferences) the keys keep their normal meaning.
-            if (event.type in {'A', 'B'} and picker_key and not event.shift
-                    and self.hover_col >= 0 and self.hover_row >= 0 and blend_keys_enabled(context)):
-                self.capture_hovered(context, event.type, mouse_x, mouse_y)
-                return {'RUNNING_MODAL'}
+            if (event.type in {'A', 'B'} and picker_key and not event.shift and in_preview and not in_recent
+                    and mouse_x < left + width - PANEL_RESIZE_HANDLE and blend_keys_enabled(context)):
+                # Zoom, pan or a grid change can move the tile under a stationary pointer.
+                self.update_hover(context, mouse_x, mouse_y)
+                if self.hover_col >= 0 and self.hover_row >= 0:
+                    self.capture_hovered(context, event.type, mouse_x, mouse_y)
+                    return {'RUNNING_MODAL'}
             if event.type == 'ESC':
                 self.finish(context)
                 return {'FINISHED'}
@@ -620,6 +623,8 @@ class MESH_OT_sprotile_preview_helper(bpy.types.Operator):
                 self.zoom = 1.0
                 self.offset_x = 0.0
                 self.offset_y = 0.0
+                if in_preview and not in_recent:
+                    self.update_hover(context, mouse_x, mouse_y)
                 return {'RUNNING_MODAL'}
 
         return {'PASS_THROUGH'}

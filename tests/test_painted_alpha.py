@@ -198,6 +198,40 @@ def test_clear_point_tint_preserves_vertices_exclusive_to_hidden_faces():
         assert tuple(entry.color) == (.25, .5, .75, .25 if index in hidden else 1.)
 
 
+def test_clear_edit_mode_with_no_faces_preserves_paint():
+    obj, _bm, _atlas, _mat = setup()
+    bm = select_faces(obj, [])
+    layer = bm.loops.layers.float_color['Tint']
+    before = [tuple(loop[layer]) for face in bm.faces for loop in face.loops]
+    assert any(value[3] < 1 for value in before)
+    assert bpy.ops.mesh.sprotile_clear_alpha() == {'CANCELLED'}
+    assert [tuple(loop[layer]) for face in bm.faces for loop in face.loops] == before
+
+
+def test_paint_b_refuses_overlays_before_changing_the_mesh():
+    obj, _bm, atlas, mat = setup()
+    scene = bpy.context.scene
+    scene.sprotile_blend_task = 'OVERLAY'
+    apply_blend(atlas, [0, 1], 1)
+    scene.sprotile_blend_task = 'PAINTED'
+    before = graph_state(mat)
+    for selection in ([0], [0, 2]):
+        bm = select_faces(obj, selection)
+        assert bpy.ops.mesh.sprotile_paint_alpha() == {'CANCELLED'}
+        assert obj.mode == 'EDIT' and graph_state(mat) == before
+        assert bm.faces[2][bm.faces.layers.int[addon.SHARED_PATCH_ID]] == 0
+    leave()
+    assert bpy.ops.mesh.sprotile_paint_alpha() == {'CANCELLED'}
+    assert obj.mode == 'OBJECT' and graph_state(mat) == before
+    # With an ordinary blend alongside the overlay, object-mode painting still works.
+    scene.sprotile_blend_task = 'FADE'
+    apply_blend(atlas, [2, 3], 1)
+    leave()
+    assert bpy.ops.mesh.sprotile_paint_alpha() == {'FINISHED'}
+    assert obj.mode == 'VERTEX_PAINT'
+    leave()
+
+
 def test_separate_blend_is_not_replaced_by_paint_b():
     obj, _bm, atlas, _mat = setup()
     scene = bpy.context.scene
@@ -353,6 +387,7 @@ for test in (test_alpha_off_leaves_shader_alone, test_alpha_stage_inserted_and_v
              test_edited_stage_is_refused, test_paint_operator_adds_tint,
              test_tint_name_conflict_is_refused_before_apply, test_clear_painting_preserves_hidden_and_unselected_rgb_alpha,
              test_clear_point_tint_preserves_vertices_exclusive_to_hidden_faces,
+             test_clear_edit_mode_with_no_faces_preserves_paint, test_paint_b_refuses_overlays_before_changing_the_mesh,
              test_separate_blend_is_not_replaced_by_paint_b, test_paint_b_preflight_covers_every_shared_material,
              test_failed_apply_restores_existing_painted_alpha_strength,
              test_failed_vertex_paint_activation_restores_tint_and_paint_area,

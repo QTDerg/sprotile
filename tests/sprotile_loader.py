@@ -68,10 +68,10 @@ def source_files(package_dir=PACKAGE):
 
 
 def source_hash(package_dir=PACKAGE):
-    """Hash the add-on modules and bundled practice atlas used by the release checks."""
+    """Hash the add-on modules, practice atlas and offline help shipped in the ZIP."""
     digest = hashlib.sha256()
     package_dir = Path(package_dir)
-    for path in [*source_files(package_dir), package_dir/'assets'/'practice-atlas.png']:
+    for path in [*source_files(package_dir), package_dir/'assets'/'practice-atlas.png', package_dir/'assets'/'guide.html']:
         name = path.relative_to(package_dir).as_posix()
         digest.update(name.encode('utf-8') + b'\0' + path.read_bytes() + b'\0')
     return digest.hexdigest()
@@ -87,6 +87,8 @@ def release_inputs_hash(root=None):
     files = sorted((root/'tests').glob('*.py')) + fixtures \
         + [root/'build.py', root/'package_release.py', root/'sprotile'/'blender_manifest.toml', root/'LICENSE'] \
         + [root/'upstream.json', root/'upstream'/'sprotile.py'] \
+        + [root/'docs'/name for name in ('Guide.md', 'build_guide.py', 'guide-template.html', 'unreal/SprotileBlend.hlsl')] \
+        + sorted((root/'docs'/'images').glob('*.png')) \
         + sorted((root/'backups').glob('Sprotile-*.zip')) \
         + sorted((root/'docs').glob('Sprotile-*-Notes.txt'))
     digest = hashlib.sha256()

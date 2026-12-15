@@ -106,11 +106,46 @@ def test_select_faces():
     bm = bmesh.from_edit_mesh(obj.data); bm.faces.ensure_lookup_table()
     for index in (20, 21):
         bm.faces[index].hide_set(True)
+    bm.faces[2].select_set(True)
     bmesh.update_edit_mesh(obj.data)
+    assert selected(obj) == [2]
     assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=second_id) == {'CANCELLED'}
+    assert selected(obj) == [2], 'an all-hidden row leaves the current selection alone'
     assert addon.blend_patch_overview(obj.data)[second_id][1] == 2
     assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=999) == {'CANCELLED'}
-    return 'Select Faces enters Edit Mode, selects exactly the patch, sets it active for Edit Active, extends, skips hidden.'
+    assert selected(obj) == [2], 'a stale row leaves the current selection alone'
+    t.leave()
+    before = [face.index for face in obj.data.polygons if face.select]
+    assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=second_id) == {'CANCELLED'}
+    assert obj.mode == 'OBJECT' and [face.index for face in obj.data.polygons if face.select] == before
+    assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=999) == {'CANCELLED'}
+    assert obj.mode == 'OBJECT' and [face.index for face in obj.data.polygons if face.select] == before
+    return 'Select Faces enters Edit Mode, selects and extends patches, and leaves selection and mode on refusal.'
+
+
+def test_select_visible_copy_when_first_hidden():
+    obj, atlas, mat = setup()
+    patch_id = apply(obj, atlas, [0], 'PLAIN').patch_id
+    bm = bmesh.from_edit_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    original = bm.faces[0]
+    duplicated = bmesh.ops.duplicate(bm, geom=[original])
+    copy = next(item for item in duplicated['geom'] if isinstance(item, bmesh.types.BMFace))
+    for vert in copy.verts:
+        vert.co.x += 100
+    bm.faces.index_update()
+    bm.faces.ensure_lookup_table()
+    copy_index = copy.index
+    original.hide_set(True)
+    bm.faces[2].select_set(True)
+    bmesh.update_edit_mesh(obj.data)
+    assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=patch_id, frame=False) == {'FINISHED'}
+    assert selected(obj) == [copy_index], 'the visible copy keeps the listed id and is selected'
+    bm = bmesh.from_edit_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    layer = bm.faces.layers.int[addon.SHARED_PATCH_ID]
+    assert bm.faces[copy_index][layer] == patch_id and bm.faces[0][layer] != patch_id
+    return 'Select Faces keeps a visible copy under the listed id when the earlier copy is hidden.'
 
 
 def test_overview_speed():
@@ -187,7 +222,8 @@ def test_icons_exist():
 
 
 results = []
-for test in (test_overview_and_list, test_select_faces, test_overview_speed, test_preset_name_from_blend,
+for test in (test_overview_and_list, test_select_faces, test_select_visible_copy_when_first_hidden,
+             test_overview_speed, test_preset_name_from_blend,
              test_draw_cache, test_icons_exist):
     try:
         detail = test()

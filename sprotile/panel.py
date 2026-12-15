@@ -1,8 +1,23 @@
 """The main Sprotile sidebar panel.
 """
 
+from pathlib import Path
+
 import bpy
 from . import state
+
+
+class WM_OT_sprotile_documentation(bpy.types.Operator):
+    """Search the bundled tutorials, controls and troubleshooting guide in your browser, even offline"""
+    bl_idname = 'wm.sprotile_documentation'
+    bl_label = 'Search Sprotile Help'
+
+    def execute(self, context):
+        guide = Path(__file__).with_name('assets') / 'guide.html'
+        if not guide.is_file():
+            self.report({'WARNING'}, 'The local guide is missing. Reinstall the Sprotile extension ZIP')
+            return {'CANCELLED'}
+        return bpy.ops.wm.path_open(filepath=str(guide))
 
 
 # ---------------------------------------------------------------------------
@@ -50,6 +65,7 @@ class VIEW3D_PT_sprotile_main(bpy.types.Panel):
         if not in_edit:
             layout.separator()
             layout.label(text="Select a mesh and enter Edit Mode", icon='INFO')
+            draw_help(layout)
             return
 
         col = layout.column(align=True)
@@ -83,21 +99,7 @@ class VIEW3D_PT_sprotile_main(bpy.types.Panel):
             if atlas is not None:
                 box.operator("mesh.sprotile_setup_atlas", text="Set Up Atlas on Untextured Faces…", icon='FILE_FOLDER')
             self.draw_mapping_options(box, scene, obj)
-        header, body = layout.panel('sprotile_workflow_guide', default_closed=True)
-        header.label(text='Quick Help', icon='INFO')
-        if body:
-            body.operator('wm.url_open', text='Open Illustrated Guide', icon='URL').url = (
-                'https://github.com/QTDerg/sprotile/blob/main/docs/Guide.md')
-            for line in ('Click a picker tile to choose it.',
-                         'Ctrl-click a tile or press 4 to map.',
-                         'Over a tile, R turns and X or Y flips.',
-                         'A and B capture tiles for a blend.',
-                         'Drag with Sprotile Paint to paint faces.',
-                         '[ and ] change the brush radius.',
-                         'Alt+P samples the active face.',
-                         'Alt+R turns the selected tiles.',
-                         'Switch to Material Preview to see tiles.'):
-                body.label(text=line)
+        draw_help(layout)
 
     @staticmethod
     def draw_mapping_options(box, scene, obj):
@@ -141,6 +143,23 @@ class VIEW3D_PT_sprotile_main(bpy.types.Panel):
         row.label(text="Turn selected tiles")
         for steps, icon in ((-1, 'LOOP_BACK'), (1, 'LOOP_FORWARDS')):
             row.operator('mesh.sprotile_turn_placed_tile', text='', icon=icon).steps = steps
+
+
+def draw_help(layout):
+    header, body = layout.panel('sprotile_workflow_guide', default_closed=True)
+    header.label(text='Quick Help', icon='INFO')
+    if body:
+        body.operator('wm.sprotile_documentation', icon='VIEWZOOM')
+        for line in ('Click a picker tile to choose it.',
+                     'Ctrl-click a tile or press 4 to map.',
+                     'Over a tile, R turns and X or Y flips.',
+                     'A and B capture tiles for a blend.',
+                     'Drag with Sprotile Paint to paint faces.',
+                     '[ and ] change the brush radius.',
+                     'Alt+P samples the active face.',
+                     'Alt+R turns the selected tiles.',
+                     'Switch to Material Preview to see tiles.'):
+            body.label(text=line)
 
 
 # Names from other Sprotile modules, used when functions run. Imported after this module's own

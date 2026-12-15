@@ -462,6 +462,21 @@ def test_picker_keys_capture_blend_tiles():
                 assert stub._modal(bpy.context, event('B', 1)) == {'PASS_THROUGH'}
                 assert addon.captured_blend_tiles(bpy.context, scene, atlas, 64, 64) == []
             assert scene.sprotile_blend_a.col == 2 and scene.sprotile_blend_b.col == 3
+            # Pan one tile to the right, then fit the atlas without moving the pointer.
+            # The same screen position now covers tile 3 instead of tile 2.
+            assert stub._modal(bpy.context, event('MIDDLEMOUSE', 2)) == {'RUNNING_MODAL'}
+            assert stub._modal(bpy.context, event('MOUSEMOVE', 3, value='NOTHING')) == {'RUNNING_MODAL'}
+            assert stub._modal(bpy.context, event('MIDDLEMOUSE', 3, value='RELEASE')) == {'RUNNING_MODAL'}
+            assert stub._modal(bpy.context, event('HOME', 3)) == {'RUNNING_MODAL'}
+            assert stub._modal(bpy.context, event('A', 3)) == {'RUNNING_MODAL'}
+            assert scene.sprotile_blend_a.col == 3, 'A captured the pre-fit tile under the stationary pointer'
+            # Changing the grid can also put the pointer over an ungridded strip.
+            scene.sprotile_tile_size = 80
+            try:
+                assert stub._modal(bpy.context, event('B', 3)) == {'PASS_THROUGH'}
+                assert scene.sprotile_blend_b.width_px == 64
+            finally:
+                scene.sprotile_tile_size = 64
     pp.leave()
 
 

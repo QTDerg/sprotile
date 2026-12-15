@@ -100,7 +100,14 @@ def test_straight_seam_fades_both_sides_into_each_other():
     records = len(obj.data.sprotile_blend_patches)
     assert bpy.ops.mesh.sprotile_blend_seam() == {'FINISHED'}
     assert len(obj.data.sprotile_blend_patches) == records and seam_state(obj) == state
+    # The label must survive renaming the row and leaving Edit Mode.
+    lead = min(addon.path_groups(obj.data).values())
+    next(row for row in obj.data.sprotile_blend_patches if row.patch_id == lead).name = 'Courtyard border'
+    addon.patch_list_visibility(obj.data)
+    assert addon._patch_overview_cache[obj.data.as_pointer()][lead] == (8, 0, 'SEAM')
     pp.leave()
+    addon.patch_list_visibility(obj.data)
+    assert addon._patch_overview_cache[obj.data.as_pointer()][lead] == (8, 0, 'SEAM')
 
 
 def test_feather_narrows_the_fade_towards_the_seam():
@@ -322,6 +329,51 @@ def test_edge_select_keeps_every_selected_edge():
     pp.leave()
 
 
+def test_isolated_selected_faces_do_not_blend_their_perimeters():
+    obj, _atlas = ground({5: 2, 15: 3})
+    bpy.ops.mesh.select_mode(type='FACE')
+    for selection in ([5], [5, 15]):
+        pp.select_faces(obj, selection)
+        before = whole_state(obj)
+        assert bpy.ops.mesh.sprotile_blend_seam() == {'CANCELLED'}
+        assert whole_state(obj) == before
+    pp.leave()
+
+
+def test_unrelated_corner_does_not_turn_a_cross_atlas_edge_into_a_seam():
+    obj, atlas = ground({6: 2, 9: 3})
+    obj.data.materials.append(pp.material(atlas.copy()))
+    bm = bmesh.from_edit_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    bm.faces[6].material_index = 1
+    bmesh.update_edit_mesh(obj.data)
+    select_edges_between(obj, [(5, 6)])
+    before = whole_state(obj)
+    assert bpy.ops.mesh.sprotile_blend_seam() == {'CANCELLED'}
+    assert whole_state(obj) == before
+    pp.leave()
+
+
+def test_one_sided_seams_follow_each_selected_pair_and_ignore_other_tiles():
+    scene = bpy.context.scene
+    try:
+        for side, changed in (('FIRST', {1, 13}), ('SECOND', {2, 14}), ('BOTH', {1, 2, 13, 14})):
+            # 2/3 on the first row and 1/2 on the last. The middle two rows show
+            # tile 0, which touches both seams but belongs to neither transition.
+            obj, _atlas = ground({1: 2, 2: 3, 13: 1, 14: 2})
+            scene.sprotile_seam_sides = side
+            select_edges_between(obj, [(1, 2), (13, 14)])
+            assert bpy.ops.mesh.sprotile_blend_seam() == {'FINISHED'}
+            state = seam_state(obj)
+            assert {i for i, row in state.items() if row['patch']} == changed, side
+            for index in changed:
+                level = .5 if side == 'BOTH' else 1.
+                assert sorted(state[index]['factor']) == [0., 0., level, level]
+            pp.leave()
+    finally:
+        scene.sprotile_seam_sides = 'BOTH'
+
+
 def test_paint_b_strength_zero_is_zero():
     for strength in (0.0, 1.0, 2.0):
         pp.N = N
@@ -520,6 +572,9 @@ for test in (test_straight_seam_fades_both_sides_into_each_other, test_feather_n
              test_update_path_and_remove_blend_with_a_seam, test_refresh_keeps_a_seam_that_replaced_path_borders,
              test_seam_refusals_change_nothing, test_a_refusal_in_a_later_tile_group_takes_everything_back,
              test_a_seam_nothing_can_blend_creates_nothing, test_edge_select_keeps_every_selected_edge,
+             test_isolated_selected_faces_do_not_blend_their_perimeters,
+             test_unrelated_corner_does_not_turn_a_cross_atlas_edge_into_a_seam,
+             test_one_sided_seams_follow_each_selected_pair_and_ignore_other_tiles,
              test_paint_b_strength_zero_is_zero, test_copied_history_key_is_not_guessed,
              test_paint_b_says_when_faces_keep_their_blend, test_reasons_under_the_buttons,
              test_status_lines_name_the_tile_and_the_brush, test_path_brush_hover_preview):

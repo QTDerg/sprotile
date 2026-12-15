@@ -415,9 +415,9 @@ class MESH_OT_sprotile_make_overlay(bpy.types.Operator):
         if image.packed_file is None:
             where = 'saved in ' + OVERLAY_FOLDER
         elif bpy.data.filepath:
-            where = 'packed because Blender could not write beside the .blend'
+            where = 'packed. For a PNG, save in a writable folder and repeat Soften B'
         else:
-            where = 'packed. Save the .blend to write a PNG'
+            where = 'packed. For a PNG, save the .blend and repeat Soften B'
         self.report({'INFO'}, f'B: {image.name} ({where}). Select faces and Apply')
         return {'FINISHED'}
 
