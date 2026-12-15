@@ -1,8 +1,10 @@
-# Sprotile 6.4.0
+# Sprotile 6.4.1
 
 Sprotile maps tiles from a texture atlas onto meshes in Blender 4.4 and later. Paint individual faces, fit one tile across a patch, or blend two tiles along a path or seam.
 
-**[Search tutorials, guides and shortcuts](sprotile/assets/guide.html)** · [Read the illustrated guide](docs/Guide.md) · [6.4.0 changes](docs/Sprotile-6.4.0-Notes.txt)
+**[Search tutorials, guides and shortcuts](sprotile/assets/guide.html)** · [Read the illustrated guide](docs/Guide.md) · [6.4.1 changes](docs/Sprotile-6.4.1-Notes.txt)
+
+**Duplicate a path.** In Edit Mode, choose the path in **Blends on This Mesh** and click **Select Faces**. Press **Shift+D**, move the copy and confirm. The copy gets its own row for selection, renaming and edits. [Step-by-step example](docs/Guide.md#duplicate-a-path)
 
 In Blender, press **F3** and choose **Search Sprotile Help**, or open **Sprotile → Map Tiles → Quick Help**. Search works offline. Try **soft brush**, **old tile**, **Alt+P** or **empty scan**. Click the search box or press **/** to browse by topic type. Press **Esc** to return to your article.
 
@@ -10,7 +12,7 @@ When browsing the repository on GitHub, download the HTML file and open it local
 
 ## Install
 
-1. For this development version, use `dist/Sprotile-6.4.0.zip` or run `python build.py` in this checkout with Python 3.11 or later. The latest published version at the start of this work was [6.3.4](https://github.com/QTDerg/sprotile/releases/tag/v6.3.4). Use the named extension ZIP under **Assets** for that version.
+1. For this development version, use `dist/Sprotile-6.4.1.zip` or run `python build.py` in this checkout with Python 3.11 or later. The latest published version at the start of this work was [6.3.4](https://github.com/QTDerg/sprotile/releases/tag/v6.3.4). Use the named extension ZIP under **Assets** for that version.
 2. If you're upgrading from the original single-file add-on, including upstream 5.3, disable and remove it in **Edit > Preferences > Add-ons**, then restart Blender. If you already use the Sprotile Extension, install the new ZIP over it.
 3. Drag the ZIP into Blender and follow the installation prompt. You can also select **Install from Disk** from the menu in **Edit > Preferences > Get Extensions**.
 

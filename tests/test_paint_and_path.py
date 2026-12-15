@@ -2,6 +2,7 @@
 import json
 import math
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 from unittest.mock import patch
@@ -596,6 +597,132 @@ def test_plain_mapping_releases_path_ownership():
     assert path_face_state(obj, 5)[:2] == (0, 0)
 
 
+def visible_path_rows(mesh):
+    visibility = addon.patch_list_visibility(mesh)
+    return {record.patch_id: (index, record.name)
+            for index, record in enumerate(mesh.sprotile_blend_patches) if visibility[index]}
+
+
+def setup_named_path():
+    obj, atlas = setup(wall=False)
+    leave()
+    bpy.ops.ed.undo_push(message='Before named path')
+    bpy.ops.object.mode_set(*UNDO, mode='EDIT')
+    bpy.ops.mesh.select_mode(type='FACE')
+    select_faces(obj, [5, 6])
+    assert bpy.ops.mesh.sprotile_path_selection(*UNDO, action='ADD') == {'FINISHED'}
+    rows = visible_path_rows(obj.data)
+    assert len(rows) == 1
+    lead = next(iter(rows))
+    obj.data.sprotile_blend_patches[rows[lead][0]].name = 'Park walk'
+    assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=lead, frame=False) == {'FINISHED'}
+    return obj, atlas, lead
+
+
+def test_duplicate_path_entries_and_independent_edits():
+    """Shift+D copies all the path's individual patch IDs, including its border faces."""
+    obj, atlas, lead = setup_named_path()
+    mesh = obj.data
+    bm, _, _, _, _, paint = path_state(obj)
+    original = {f.index: path_face_state(obj, f.index) for f in bm.faces if f[paint]}
+    assert len(original) == 12 and {f.index for f in bm.faces if f.select} == set(original)
+    count = len(mesh.sprotile_blend_patches)
+    for copies in (2, 3):
+        assert bpy.ops.mesh.duplicate() == {'FINISHED'}
+        bpy.context.view_layer.update()
+        # The overlapping duplicate already has separate vertices, even before the move.
+        assert len(visible_path_rows(mesh)) == copies
+        bm = bmesh.from_edit_mesh(mesh)
+        bmesh.ops.translate(bm, verts=[v for v in bm.verts if v.select], vec=(10, 0, 0))
+        bmesh.update_edit_mesh(mesh)
+        bpy.context.view_layer.update()
+        rows = visible_path_rows(mesh)
+        assert len(rows) == copies and len({name for _, name in rows.values()}) == copies, rows
+        assert rows[lead][1] == 'Park walk'
+        assert len(mesh.sprotile_blend_patches) == count * copies
+        bm, patch, _, _, _, paint = path_state(obj)
+        assert sum(f.select for f in bm.faces) == 12
+        assert all(f.calc_center_median().x > (copies - 1) * 10 for f in bm.faces if f.select)
+        # After the update, every per-face record belongs to a single physical island.
+        by_island = {}
+        for face in bm.faces:
+            if face[paint]:
+                by_island.setdefault(int(face.calc_center_median().x // 10), set()).add(face[patch])
+        assert len(by_island) == copies and all(len(ids) == count for ids in by_island.values())
+        assert len(set.union(*by_island.values())) == count * copies
+        assert {i: path_face_state(obj, i) for i in original} == original
+    for island, identifiers in by_island.items():
+        row, = identifiers.intersection(rows)
+        bpy.context.scene.sprotile_patch_list_index = rows[row][0]
+        assert bpy.ops.mesh.sprotile_select_blend_patch(frame=False) == {'FINISHED'}
+        bm, patch, _, _, _, paint = path_state(obj)
+        targets = [f for f in bm.faces if f.select]
+        assert len(targets) == len(original) and all(int(f.calc_center_median().x // 10) == island for f in targets)
+        if island == 1:
+            mesh.sprotile_blend_patches[rows[row][0]].name = 'Bridge'
+            active = addon.active_shared_patch(bpy.context)
+            assert active.patch_id == row
+            active.position = 0.25
+            assert abs(active.position - 0.25) < 1e-6
+            assert {i: path_face_state(obj, i) for i in original} == original
+    for _ in range(3):
+        bmesh.update_edit_mesh(mesh, loop_triangles=False, destructive=False)
+        bpy.context.view_layer.update()
+    expected = visible_path_rows(mesh)
+    assert expected[lead][1] == 'Park walk' and 'Bridge' in {name for _, name in expected.values()}
+    assert len(mesh.sprotile_blend_patches) == count * 3
+    leave()
+    assert visible_path_rows(mesh) == expected
+    atlas.pack()
+    name = obj.name
+    with tempfile.TemporaryDirectory() as directory:
+        saved = Path(directory) / 'paths.blend'
+        bpy.ops.wm.save_as_mainfile(filepath=str(saved))
+        bpy.ops.wm.open_mainfile(filepath=str(saved))
+        assert visible_path_rows(bpy.data.objects[name].data) == expected
+
+
+def test_duplicate_after_removing_renamed_copy():
+    obj, _atlas, lead = setup_named_path()
+    mesh = obj.data
+    assert bpy.ops.mesh.duplicate() == {'FINISHED'}
+    bpy.context.view_layer.update()
+    rows = visible_path_rows(mesh)
+    copy_id, = set(rows) - {lead}
+    mesh.sprotile_blend_patches[rows[copy_id][0]].name = 'Removed path'
+    assert bpy.ops.mesh.delete(type='FACE') == {'FINISHED'}
+    mesh.sprotile_blend_patches[rows[lead][0]].name = 'New path'
+    assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=lead, frame=False) == {'FINISHED'}
+    assert bpy.ops.mesh.duplicate() == {'FINISHED'}
+    bpy.context.view_layer.update()
+    assert {name for _, name in visible_path_rows(mesh).values()} == {'New path', 'New path copy'}
+    leave()
+
+
+def test_duplicate_path_undo_redo():
+    setup_named_path()
+
+    def visible_state():
+        bpy.context.view_layer.update()
+        mesh = bpy.context.active_object.data
+        return len(bmesh.from_edit_mesh(mesh).faces), visible_path_rows(mesh)
+
+    bpy.ops.ed.undo_push(message='Before duplicate')
+    before = visible_state()
+    # Blender's Shift+D macro records its own Undo step before the dependency graph settles.
+    assert bpy.ops.mesh.duplicate_move(*UNDO, TRANSFORM_OT_translate={'value': (5., 0., 0.)}) == {'FINISHED'}
+    after = visible_state()
+    assert before[0] == 16 and after[0] == 28 and len(after[1]) == 2, (before, after)
+    count = len(bpy.context.active_object.data.sprotile_blend_patches)
+    for _ in range(2):
+        assert bpy.ops.ed.undo() == {'FINISHED'}
+        assert visible_state() == before
+        assert bpy.ops.ed.redo() == {'FINISHED'}
+        assert visible_state() == after
+        assert len(bpy.context.active_object.data.sprotile_blend_patches) == count
+    leave()
+
+
 results = []
 for test in (test_paint_b_one_click, test_paint_b_leaves_existing_blends_and_adds_stage, test_paint_b_needs_faces_and_b,
              test_painted_only_patch_controls, test_separate_material_refuses_painted_only, test_painted_only_has_no_tufts,
@@ -608,7 +735,9 @@ for test in (test_paint_b_one_click, test_paint_b_leaves_existing_blends_and_add
              test_partial_clear_uses_the_surviving_path_tile_and_shape,
              test_clear_reassigns_an_orphan_border_to_a_neighbouring_path,
              test_clear_rolls_back_if_a_later_path_tile_cannot_be_rebuilt,
-             test_path_refresh_preserves_replacement_blend, test_plain_mapping_releases_path_ownership):
+             test_path_refresh_preserves_replacement_blend, test_plain_mapping_releases_path_ownership,
+             test_duplicate_path_undo_redo, test_duplicate_after_removing_renamed_copy,
+             test_duplicate_path_entries_and_independent_edits):
     try:
         test()
     except Exception:

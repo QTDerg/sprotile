@@ -42,6 +42,10 @@ def force_cleanup():
     release_held_bmeshes()
     forget_occluders()
     _draw_cache.clear()
+    _path_topology.clear()
+    if bpy.app.timers.is_registered(check_open_paths):
+        bpy.app.timers.unregister(check_open_paths)
+    _patch_overview_cache.clear()
     _scan_cache.clear()
     clear_overlay_thumbnail_cache()
     _recent_tiles.clear()
@@ -63,7 +67,7 @@ from .draw import tag_redraw_view3d
 from .tiles import _recent_tiles
 from .blend_settings import _shared_patch_hints
 from .presets import clear_preset_previews, process_clipboard_previews
-from .blend_list import _draw_cache
+from .blend_list import _draw_cache, _path_topology, _patch_overview_cache, check_open_paths
 from .overlay_scan import _scan_cache, clear_overlay_thumbnail_cache
 from .brush import forget_occluders
 from .picker import close_picker

@@ -275,6 +275,57 @@ def test_unreal_and_list():
     return 'Plain paths need only Sprotile Blends; grass paths ask for Shaped Edges; the list shows a path icon.'
 
 
+def test_duplicated_path_band_keeps_intentional_uv_parts_together():
+    obj, atlas, _mat = setup()
+    scene, mesh = bpy.context.scene, obj.data
+    scene.sprotile_patch_projection = 'EXISTING'
+    parts = [0, 2]  # The grid repeats identical UVs, deliberately fitted as one patch.
+    multi = apply(obj, atlas, parts)
+    assert multi.parts == 2
+    multi_id = multi.patch_id
+
+    scene.sprotile_patch_projection = 'SURFACE'
+    faces = block(0, 2, 2, 2)
+    original_id = apply(obj, atlas, faces).patch_id
+    before = loops(obj, faces)
+    bm = t.select_faces(obj, faces)
+    assert bm.faces.layers.int.get(addon.PATH_PAINT_ATTRIBUTE) is None
+    assert bpy.ops.mesh.duplicate() == {'FINISHED'}
+    bpy.context.view_layer.update()
+    bm = bmesh.from_edit_mesh(mesh)
+    bm.faces.ensure_lookup_table()
+    bm.faces.index_update()
+    patch = bm.faces.layers.int[addon.SHARED_PATCH_ID]
+    copies = [face.index for face in bm.faces if face.select]
+    assert len(copies) == len(faces)
+    assert {bm.faces[i][patch] for i in parts} == {multi_id}
+    assert {bm.faces[i][patch] for i in faces} == {original_id}
+    copy_ids = {bm.faces[i][patch] for i in copies}
+    assert len(copy_ids) == 1 and copy_ids.isdisjoint({0, multi_id, original_id}), copy_ids
+    assert sum(addon.patch_list_visibility(mesh)) == 3
+    t.select_faces(obj, copies)
+    copy = addon.active_shared_patch(bpy.context)
+    assert copy.path and copy.patch_id in copy_ids
+    copy_before = loops(obj, copies)
+    copy.path_width = .75
+    assert loops(obj, copies) != copy_before and loops(obj, faces) == before
+    assert abs(addon.patch_record(mesh, original_id).path_width - .4) < 1e-6
+    return 'A duplicated Path band edits independently, while a two-part Existing UVs path keeps its one row.'
+
+
+def test_cut_path_band_retains_its_layout():
+    obj, atlas, _mat = setup()
+    patch_id = apply(obj, atlas, [0, 1, 2, 3]).patch_id
+    t.select_faces(obj, [1, 2])
+    assert bpy.ops.mesh.delete(type='FACE') == {'FINISHED'}
+    bpy.context.view_layer.update()
+    bm = bmesh.from_edit_mesh(obj.data)
+    patch = bm.faces.layers.int[addon.SHARED_PATCH_ID]
+    assert [f[patch] for f in bm.faces if f[patch]] == [patch_id, patch_id]
+    assert sum(addon.patch_list_visibility(obj.data)) == 1
+    return 'Deleting the centre of a strip leaves its distinct layout fragments in one editable band.'
+
+
 def test_unreal_half_precision():
     """Unreal stores UVs as 16-bit floats unless Full Precision UVs is on, and FBX flips V. The band survives."""
     worst = 0.
@@ -297,6 +348,7 @@ def test_unreal_half_precision():
 
 results = []
 for test in (test_encoding_and_band, test_shared_graph_with_edges, test_edit_active, test_recipes_presets_and_find,
+             test_duplicated_path_band_keeps_intentional_uv_parts_together, test_cut_path_band_retains_its_layout,
              test_overlay_is_never_a_path, test_separate_material_path, test_unreal_and_list, test_unreal_half_precision):
     try:
         detail = test()

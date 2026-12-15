@@ -1,0 +1,19 @@
+Sprotile 6.4.1
+Blender 4.4 or later
+
+DUPLICATE A PATH
+In Edit Mode, pick the path in Blends on This Mesh and click Select Faces.
+Press Shift+D, move the copy and confirm. Each disconnected trail gets
+one row, including its border faces. You can rename the copy, select
+its faces and edit its blends independently of the original.
+
+The same check covers copied seams and single-part shared Path bands.
+Existing UVs layouts made of several pieces keep their intended grouping.
+Reapply B to All Paths still updates the whole mesh.
+
+Sprotile also checks editable meshes in older projects on opening the file.
+Save to keep the new entries. No extra UV maps or materials are needed.
+
+INSTALL
+Drag Sprotile-6.4.1.zip into Blender to update the extension.
+Use F3 and Search Sprotile Help to find the Duplicate a path tutorial.

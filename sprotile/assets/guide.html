@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Sprotile 6.4.0 · Field guide</title>
+<title>Sprotile 6.4.1 · Field guide</title>
 <style>
 :root{--ink:#1a302d;--pine:#133d36;--green:#12634c;--soft:#e1efe2;--muted:#516963;--paper:#f5f6f0;--line:#d6ded4;--top:78px}
 *{box-sizing:border-box}
@@ -113,7 +113,7 @@ ol li{padding-left:35px}
 <header><div class="bar">
 <a class="brand" href="#put-brick-and-a-leaf-on-a-cube">
 <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><path fill="#a6d88d" d="M1 4h15v15H1zM1 22h15v15H1zM19 22h15v15H19z"/><path fill="#ffc467" d="M22 1h15v15H22z"/><path fill="#579a72" d="M1 15h15v4H1zM1 33h15v4H1zM19 33h15v4H19z"/><path fill="#d79146" d="M22 12h15v4H22z"/></svg>
-<span><strong>Sprotile</strong><small>Field guide · 6.4.0</small></span></a>
+<span><strong>Sprotile</strong><small>Field guide · 6.4.1</small></span></a>
 <button type="button" id="menu" aria-expanded="false" aria-controls="topics">Topics ☰</button>
 <form role="search" autocomplete="off">
 <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
@@ -134,6 +134,7 @@ ol li{padding-left:35px}
 <a href="#blend-two-tiles">Blend two tiles</a>
 <a href="#paint-b-by-hand">Paint B by hand</a>
 <a href="#paint-paths-and-blend-seams">Draw a path on a floor</a>
+<a href="#duplicate-a-path">Duplicate a path</a>
 <a href="#make-a-straight-path">Make a straight path</a>
 <a href="#blend-a-seam">Blend a seam</a>
 <a href="#grow-grass-or-snow-along-a-wall">Grass and snow edges</a>
@@ -149,6 +150,7 @@ ol li{padding-left:35px}
 <a href="#fix-a-grey-mesh-or-misaligned-tile">Grey mesh or wrong tile</a>
 <a href="#fix-an-empty-overlay-scan">Empty overlay scan</a>
 <h2>Release notes</h2>
+<a href="#release-6-4-1">Sprotile 6.4.1</a>
 <a href="#release-6-4-0">Sprotile 6.4.0</a>
 <a href="#release-6-3-4">Sprotile 6.3.4</a>
 <a href="#release-6-3-3">Sprotile 6.3.3</a>
@@ -191,7 +193,7 @@ ol li{padding-left:35px}
 <p class="check"><strong>Check your result.</strong> One face shows the leaf. Turn the cube to check that the other faces still show brick. If the leaf covers every face, undo once, select a single face and apply again.</p>
 </article>
 <article id="install-or-update-sprotile" data-kind="Guide" data-keywords="installation, extensions, upgrade, linux, zip, module loaded with no associated file, legacy, enable"><div class="eyebrow">Start here <span>/</span> Guide</div><h1>Install or update Sprotile</h1>
-<p>Use Blender 4.4 or later. The 6.4.0 installer is named <strong>Sprotile-6.4.0.zip</strong>.</p>
+<p>Use Blender 4.4 or later. The 6.4.1 installer is named <strong>Sprotile-6.4.1.zip</strong>.</p>
 <ol>
 <li>For a published build, download the named ZIP under <strong>Assets</strong> on the <a href="https://github.com/QTDerg/sprotile/releases/latest">releases page</a>. For a local build, use the ZIP from the project&#x27;s <strong>dist</strong> folder.</li>
 <li>If you used the original single-file add-on, disable and remove that copy in <strong>Edit → Preferences → Add-ons</strong>. Restart Blender. Existing extension users can install over their current version.</li>
@@ -209,6 +211,7 @@ ol li{padding-left:35px}
 <tr><td>Fade moss into brick</td><td><a href="#blend-two-tiles">Blend two tiles</a></td></tr>
 <tr><td>Brush in a soft worn spot</td><td><a href="#paint-b-by-hand">Paint B by hand</a></td></tr>
 <tr><td>Draw a winding trail</td><td><a href="#paint-paths-and-blend-seams">Path Brush</a></td></tr>
+<tr><td>Make an independent copy of a trail</td><td><a href="#duplicate-a-path">Duplicate a path</a></td></tr>
 <tr><td>Make a straight strip with soft edges</td><td><a href="#make-a-straight-path">Path</a></td></tr>
 <tr><td>Soften the border between tiles already on the mesh</td><td><a href="#blend-a-seam">Blend This Seam</a></td></tr>
 <tr><td>Add a decal or a stain</td><td><a href="#layer-an-overlay">Overlay Browser</a> or <a href="#make-a-soft-moss-stain">Soften B</a></td></tr>
@@ -311,6 +314,16 @@ ol li{padding-left:35px}
 <p class="check"><strong>Check your result.</strong> The centre is brick. The sides fade back into moss. A smaller brush still paints whole faces. For a softer dab, try <a href="#paint-b-by-hand">Paint B by hand</a>.</p>
 <p><strong>Edit a path.</strong> In Edit Mode, use <strong>Paint Selected</strong> or <strong>Clear Selected</strong> to change a section. <strong>Reapply B to All Paths</strong> changes the tile, style and feather across the active mesh&#x27;s paths. Use it only when you want that wider change.</p>
 </article>
+<article id="duplicate-a-path" data-kind="Tutorial" data-keywords="duplicate paths, Shift+D, copy path, independent edits, rename, disconnected, separate blend copies, duplicated path, seam, join, Ctrl+J, blends on this mesh"><div class="eyebrow">Blending and paint <span>/</span> Tutorial</div><h1>Duplicate a path</h1>
+<p>Start with a <a href="#paint-paths-and-blend-seams">painted path</a> on a mesh. Finish the brush with <strong>Enter</strong>.</p>
+<ol>
+<li>In Edit Mode, open <strong>Texture Blend → Blends on This Mesh</strong>. Choose the path row and click <strong>Select Faces</strong> to include its fading borders.</li>
+<li>Press <strong>Shift+D</strong>, move the copy and click to confirm. Sprotile gives each disconnected copy its own row, even when the two sit on top of each other.</li>
+<li>Double-click the new row&#x27;s name to rename it. Click <strong>Select Faces</strong> on each row in turn.</li>
+</ol>
+<p class="check"><strong>Check your result.</strong> Each row selects just its own trail and borders. To adjust a fade, select an edge face of the copy and change <strong>Feather</strong> in <strong>Edit Blend</strong>. The original should stay as it was. <strong>Reapply B to All Paths</strong> still changes every path on the mesh.</p>
+<p>The same behaviour applies to duplicated seams and ordinary shared Path bands. Paths joined at a vertex form one continuous brush trail. A band deliberately fitted across several pieces using <strong>Existing UVs</strong> keeps those pieces together. If an older file contains disconnected copies with shared IDs, Sprotile checks them when the file opens. Save the file to keep the new entries.</p>
+</article>
 <article id="make-a-straight-path" data-kind="Tutorial" data-keywords="band, narrow strip, path width, centre, center, direction, angle, wear, path edges"><div class="eyebrow">Blending and paint <span>/</span> Tutorial</div><h1>Make a straight path</h1>
 <p>Create a strip of B with A on either side. Start with a flat, rectangular selection on a tiled floor.</p>
 <ol>
@@ -384,7 +397,7 @@ ol li{padding-left:35px}
 <li>Choose <strong>Edit Blend</strong>. Its sliders update the selected blend immediately. <strong>New Blend</strong> prepares the next placement.</li>
 </ol>
 <p><strong>Shared Material</strong> keeps the atlas material. <strong>Separate Material</strong> creates a material whose controls affect its users. Use Material Properties to select separate material users. For the supplied Unreal blend workflow, use Shared Material.</p>
-<p>After duplicating geometry, two copies may share a row or respond to the same slider. In Edit Mode select the copied faces, press <strong>F3</strong> and run <strong>Separate Blend Copies</strong>. Verify each copy has its own row before editing. Use <strong>Alt+H</strong> to reveal hidden faces if a row has no visible faces.</p>
+<p><a href="#duplicate-a-path">Duplicated paths and seams</a> get their own rows automatically. For other blend types that show a shared-copy warning, select the copied faces in Edit Mode, press <strong>F3</strong> and run <strong>Separate Blend Copies</strong>. Use <strong>Alt+H</strong> to reveal hidden faces if a row has no visible faces.</p>
 </article>
 <article id="export-blends-to-unreal" data-kind="Guide" data-keywords="export FBX, unreal engine, ue4, 4.27, vertex color, vertex colours, Tint, lightmap, UV channels, HLSL, materials, overlay slots"><div class="eyebrow">Library and export <span>/</span> Guide</div><h1>Export blends to Unreal</h1>
 <p>Use Shared Material blends and an Unreal material set up with the <a href="data:text/plain;base64,Ly8gU3Byb3RpbGUgYmxlbmQgZGVjb2RlciAoU3Byb3RpbGUgNS4xNCwgVUUgNC4yNykuIE1pcnJvcnMgU3Byb3RpbGUncyBzaGFyZWQtYmxlbmQgc2hhZGVyIGluIEJsZW5kZXIuCi8vIElucHV0cyAoNS4xMyBsYXlvdXQpOiBVVjAgYW5kIFVWQSBib3RoIFRleENvb3JkIDAgKHRoZSByZW5kZXIgbWFwOiB0aGUgYmFzZSB0aWxlLCBhbmQgdGlsZSBBIG9uIGJsZW5kZWQgZmFjZXMpLAovLyBVVkIgVGV4Q29vcmQgMSwgRmFjdG9yIFRleENvb3JkIDIgKHggPSBncmFkaWVudCBwb3NpdGlvbiBvciBvdmVybGF5IG9wYWNpdHksIHkgPSBtb2RlKSwKLy8gRWRnZSBUZXhDb29yZCAzICh4ID0gdHVmdCBwaGFzZSwgeSA9IHR1ZnQgYW1vdW50OyBncmFzcyA+IDAsIHNub3cgPCAwKS4gU3Byb3RpbGUgNS4xMiB1c2VkIFRleENvb3JkcyAwLCAxLCAyLCA0LCA1LgovLyBVbnJlYWwncyBGQlggaW1wb3J0IGZsaXBzIFYgKHYgLT4gMSAtIHYpLCBzbyB0aGUgbW9kZSBhbmQgdGhlIGVkZ2UgYW1vdW50IGFyZSByZWFkIGFzIDEgLSB5LgovLyBNb2RlczogMCBwbGFpbiB0aWxlLCAxIGxpbmVhciBibGVuZCwgMiBzbW9vdGggYmxlbmQsIDMrIG92ZXJsYXkgKDMgPSBPdmVybGF5IDEsIDQgPSBPdmVybGF5IDIsIC4uLikuCi8vIFBhdGhzOiAxLjA1Li4xLjQ1IChsaW5lYXIpIG9yIDIuMDUuLjIuNDUgKHNtb290aCkuIHggaXMgdGhlbiB0aGUgc2lnbmVkIGRpc3RhbmNlIGZyb20gdGhlIHBhdGgncyBjZW50cmUgaW4KLy8gb3V0ZXIgaGFsZi13aWR0aHMsIGFuZCBmcmFjKG1vZGUpIHNheXMgd2hlcmUgQiBpcyBmdWxseSBvbjogaW5uZXIgPSBmcmFjICogNSAtIDEuMjUgKFNwcm90aWxlIDUuMTEgcGF0aHMpLgovLyBOZXcgQ3VzdG9tLW5vZGUgaW5wdXRzIHNpbmNlIDUuMTQ6IFZlcnRleEFscGhhIChWZXJ0ZXhDb2xvciBub2RlJ3MgQSBvdXRwdXQpIGFuZCBBbHBoYVN0cmVuZ3RoIChzY2FsYXIgcGFyYW1ldGVyLAovLyBkZWZhdWx0IDApLiBCb3RoIGNhbiBiZSBsZWZ0IHVuY29ubmVjdGVkIG9uIGEgbWFzdGVyIHRoYXQgcHJlZGF0ZXMgNS4xNCBpZiB5b3UgZGVsZXRlIHRoZSBsaW5lIHRoYXQgdXNlcyB0aGVtLgpmbG9hdDQgYmFzZUMgPSBUZXh0dXJlMkRTYW1wbGUoQmFzZVRleCwgQmFzZVRleFNhbXBsZXIsIFVWMCk7CmZsb2F0MiBneEEgPSBkZHgoVVZBKSwgZ3lBID0gZGR5KFVWQSk7CmZsb2F0MiBneEIgPSBkZHgoVVZCKSwgZ3lCID0gZGR5KFVWQik7CmZsb2F0IG1vZGUgPSAxLjAgLSBGYWN0b3IueTsKLy8gQSBtZXNoIHdpdGhvdXQgU3Byb3RpbGUgYmxlbmQgbWFwcyBnZXRzIGl0cyBsYXN0IFVWIGNoYW5uZWwgcmVwZWF0ZWQgaW50byBUZXhDb29yZHMgMS0zLCBzbyBGYWN0b3IgPT0gVVZCIG1lYW5zCi8vIGEgcGxhaW4gbWVzaDogaXQgc2hvd3MgdGhlIGJhc2UgdGlsZSwgZXhhY3RseSBsaWtlIHF0ZGVyZydzIG9yaWdpbmFsIG1hc3Rlci4gT25lIG1hc3RlciBzZXJ2ZXMgZXZlcnkgbGV2ZWwgbWVzaC4KaWYgKEVuYWJsZSA8IDAuNSB8fCBtb2RlIDwgMC41IHx8IGFsbChGYWN0b3IgPT0gVVZCKSkgcmV0dXJuIGJhc2VDOwpmbG9hdDQgYSA9IFRleHR1cmUyRFNhbXBsZUdyYWQoQmFzZVRleCwgQmFzZVRleFNhbXBsZXIsIFVWQSwgZ3hBLCBneUEpOwppZiAobW9kZSA+IDIuNSkKewogICAgZmxvYXQgc2xvdCA9IHJvdW5kKG1vZGUpIC0gMi4wOwogICAgZmxvYXQ0IG87CiAgICBpZiAoc2xvdCA8IDEuNSkgICAgICBvID0gVGV4dHVyZTJEU2FtcGxlR3JhZChPdjEsIE92MVNhbXBsZXIsIFVWQiwgZ3hCLCBneUIpOwogICAgZWxzZSBpZiAoc2xvdCA8IDIuNSkgbyA9IFRleHR1cmUyRFNhbXBsZUdyYWQoT3YyLCBPdjJTYW1wbGVyLCBVVkIsIGd4QiwgZ3lCKTsKICAgIGVsc2UgaWYgKHNsb3QgPCAzLjUpIG8gPSBUZXh0dXJlMkRTYW1wbGVHcmFkKE92MywgT3YzU2FtcGxlciwgVVZCLCBneEIsIGd5Qik7CiAgICBlbHNlIGlmIChzbG90IDwgNC41KSBvID0gVGV4dHVyZTJEU2FtcGxlR3JhZChPdjQsIE92NFNhbXBsZXIsIFVWQiwgZ3hCLCBneUIpOwogICAgZWxzZSBpZiAoc2xvdCA8IDUuNSkgbyA9IFRleHR1cmUyRFNhbXBsZUdyYWQoT3Y1LCBPdjVTYW1wbGVyLCBVVkIsIGd4QiwgZ3lCKTsKICAgIGVsc2UgaWYgKHNsb3QgPCA2LjUpIG8gPSBUZXh0dXJlMkRTYW1wbGVHcmFkKE92NiwgT3Y2U2FtcGxlciwgVVZCLCBneEIsIGd5Qik7CiAgICBlbHNlIGlmIChzbG90IDwgNy41KSBvID0gVGV4dHVyZTJEU2FtcGxlR3JhZChPdjcsIE92N1NhbXBsZXIsIFVWQiwgZ3hCLCBneUIpOwogICAgZWxzZSAgICAgICAgICAgICAgICAgbyA9IFRleHR1cmUyRFNhbXBsZUdyYWQoT3Y4LCBPdjhTYW1wbGVyLCBVVkIsIGd4QiwgZ3lCKTsKICAgIHJldHVybiBmbG9hdDQobGVycChhLnJnYiwgby5yZ2IsIHNhdHVyYXRlKG8uYSAqIEZhY3Rvci54KSksIGEuYSk7Cn0KZmxvYXQ0IGIgPSBUZXh0dXJlMkRTYW1wbGVHcmFkKEJhc2VUZXgsIEJhc2VUZXhTYW1wbGVyLCBVVkIsIGd4QiwgZ3lCKTsKZmxvYXQgeCA9IEZhY3Rvci54OwpmbG9hdCBmciA9IGZyYWMobW9kZSk7CmlmIChmciA+IDAuMDIgJiYgZnIgPCAwLjk4KQp7CiAgICBmbG9hdCBpbm5lciA9IGZyICogNS4wIC0gMS4yNTsKICAgIHggPSAoMS4wIC0gYWJzKHgpKSAvIG1heCgxLjAgLSBpbm5lciwgMWUtNCk7Cn0KLy8gUGFpbnRlZCBhbHBoYSAoU3Byb3RpbGUgNS4xNCk6IHRoZSBUaW50IHZlcnRleCBjb2xvdXIncyBhbHBoYSBiZW5kcyB0aGUgZWRnZS4gQWxwaGEgMSBldmVyeXdoZXJlICh0aGUgZGVmYXVsdCkKLy8gbGVhdmVzIHggYWxvbmU7IGFscGhhIHBhaW50ZWQgdG93YXJkIDAgcHVzaGVzIEIgb3V0IGJ5IHVwIHRvIEFscGhhU3RyZW5ndGggcGF0Y2ggd2lkdGhzLiBBbHBoYVN0cmVuZ3RoIDAgPSBvZmYuCnggKz0gKDEuMCAtIFZlcnRleEFscGhhKSAqIEFscGhhU3RyZW5ndGg7Ci8vIEEgbWVzaCB3aXRob3V0IGFuIEVkZ2UgbWFwIGdldHMgRmFjdG9yIHJlcGVhdGVkIGludG8gVGV4Q29vcmQgMyAoVW5yZWFsIGNvcGllcyB0aGUgbGFzdCBjaGFubmVsIGludG8gbWlzc2luZwovLyBvbmVzKSwgc28gRWRnZSA9PSBGYWN0b3IgbWVhbnMgbm8gZWRnZTogb25lIGluc3RhbmNlIGNhbiBzZXJ2ZSBtZXNoZXMgd2l0aCBhbmQgd2l0aG91dCBncmFzcyBvciBzbm93LgppZiAoVXNlRWRnZXMgPiAwLjUgJiYgYW55KEVkZ2UgIT0gRmFjdG9yKSkKewogICAgZmxvYXQgYW1vdW50ID0gMS4wIC0gRWRnZS55OwogICAgZmxvYXQgdCA9IEVkZ2UueDsKICAgIGlmIChhbW91bnQgPiAwLjApCiAgICB7CiAgICAgICAgZmxvYXQgdHJpID0gMS4wIC0gYWJzKDIuMCAqIGZyYWModCkgLSAxLjApOwogICAgICAgIHggLT0gdHJpICogdHJpICogdHJpICogKDAuOCArIDAuMiAqIGNvcyh0ICogMi4zOTk5NjMpKSAqIGFtb3VudDsKICAgIH0KICAgIGVsc2UgaWYgKGFtb3VudCA8IDAuMCkKICAgIHsKICAgICAgICB4ICs9ICgwLjUgKyAwLjM1ICogY29zKHQgKiA2LjI4MzE4NTMpICsgMC4xNSAqIGNvcyh0ICogMy4xNDE1OTI3KSkgKiBhbW91bnQ7CiAgICB9Cn0KZmxvYXQgayA9IHNhdHVyYXRlKHgpOwppZiAobW9kZSA+IDEuNSkgayA9IGsgKiBrICogKDMuMCAtIDIuMCAqIGspOwpyZXR1cm4gbGVycChhLCBiLCBrKTs=" download="SprotileBlend.hlsl">Sprotile Custom node HLSL ↓</a>. The FBX carries mesh data. The Unreal material reads it to rebuild the blend.</p>
@@ -436,6 +449,24 @@ ol li{padding-left:35px}
 <li><strong>Old preview.</strong> Click <strong>Rescan Overlay Cells</strong> after painting, reloading or replacing an image, changing Alpha Mode or Color Space, or opening scans saved in 6.3.1 or earlier. A rescan refreshes the thumbnails and keeps a cell selected when it still matches.</li>
 <li><strong>Large sheet.</strong> Use <strong>Scan with Less Memory</strong> when available. It needs OpenImageIO, one 8-bit RGBA image of at least 4,194,304 pixels, sRGB or Non-Color and <strong>View as Render</strong> off. Allow about 64 MiB of temporary disk space for a 4096 × 4096 sheet. The temporary TIFF includes unsaved paint edits.</li>
 </ul>
+</article>
+<article id="release-6-4-1" data-kind="Release" data-keywords="update release notes changelog changes 6.4.1"><div class="eyebrow">Release notes <span>/</span> Release</div><h1>Sprotile 6.4.1</h1>
+<pre>DUPLICATE A PATH
+In Edit Mode, pick the path in Blends on This Mesh and click Select Faces.
+Press Shift+D, move the copy and confirm. Each disconnected trail gets
+one row, including its border faces. You can rename the copy, select
+its faces and edit its blends independently of the original.
+
+The same check covers copied seams and single-part shared Path bands.
+Existing UVs layouts made of several pieces keep their intended grouping.
+Reapply B to All Paths still updates the whole mesh.
+
+Sprotile also checks editable meshes in older projects on opening the file.
+Save to keep the new entries. No extra UV maps or materials are needed.
+
+INSTALL
+Drag Sprotile-6.4.1.zip into Blender to update the extension.
+Use F3 and Search Sprotile Help to find the Duplicate a path tutorial.</pre>
 </article>
 <article id="release-6-4-0" data-kind="Release" data-keywords="update release notes changelog changes 6.4.0"><div class="eyebrow">Release notes <span>/</span> Release</div><h1>Sprotile 6.4.0</h1>
 <pre>SEARCHABLE HELP

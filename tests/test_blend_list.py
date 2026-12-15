@@ -148,6 +148,46 @@ def test_select_visible_copy_when_first_hidden():
     return 'Select Faces keeps a visible copy under the listed id when the earlier copy is hidden.'
 
 
+def test_join_path_onto_ordinary_blend_with_same_id():
+    """Ctrl+J retains the receiver's record even when the incoming path uses its ID."""
+    receiver, atlas, mat = setup()
+    ordinary = apply(receiver, atlas, [0, 1], 'PLAIN')
+    ordinary.name = 'Wall fade'
+    ordinary_id = ordinary.patch_id
+    t.leave()
+
+    source = grid(mat, size=4)
+    source.location.x = 20
+    t.select_faces(source, [5, 6])
+    assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    assert set(addon.path_groups(source.data).values()) == {ordinary_id}
+    t.leave()
+    receiver.select_set(True)
+    bpy.context.view_layer.objects.active = receiver
+    assert bpy.ops.object.join() == {'FINISHED'}
+    bpy.context.view_layer.update()
+
+    mesh = receiver.data
+    rows = {mesh.sprotile_blend_patches[i].patch_id: i
+            for i, shown in enumerate(addon.patch_list_visibility(mesh)) if shown}
+    assert len(rows) == 2 and ordinary_id in rows, rows
+    assert mesh.sprotile_blend_patches[rows[ordinary_id]].name == 'Wall fade'
+    path_id, = set(rows) - {ordinary_id}
+    for identifier, count in ((ordinary_id, 2), (path_id, 12)):
+        bpy.context.scene.sprotile_patch_list_index = rows[identifier]
+        assert bpy.ops.mesh.sprotile_select_blend_patch(frame=False) == {'FINISHED'}
+        bm = bmesh.from_edit_mesh(mesh)
+        faces = [face for face in bm.faces if face.select]
+        assert len(faces) == count and all((f.calc_center_median().x > 10) == (identifier == path_id)
+                                            for f in faces)
+        assert addon.active_shared_patch(bpy.context).patch_id == identifier
+    membership = bm.faces.layers.int[addon.SHARED_PATCH_ID]
+    imported = {face[membership] for face in faces}
+    assert ordinary_id not in imported and path_id in imported
+    assert all(addon.patch_record(mesh, i) is not None for i in imported)
+    return 'Joining a path preserves the ordinary blend and gives the incoming fill and borders editable records.'
+
+
 def test_overview_speed():
     obj, atlas, mat = setup()
     t.leave()
@@ -223,6 +263,7 @@ def test_icons_exist():
 
 results = []
 for test in (test_overview_and_list, test_select_faces, test_select_visible_copy_when_first_hidden,
+             test_join_path_onto_ordinary_blend_with_same_id,
              test_overview_speed, test_preset_name_from_blend,
              test_draw_cache, test_icons_exist):
     try:

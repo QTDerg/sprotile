@@ -53,6 +53,7 @@ def test_register_cycles_preserve_recipes_and_clean_handlers():
         addon.unregister()
         assert addon._sprotile_load_pre not in bpy.app.handlers.load_pre
         assert addon._sprotile_load_post not in bpy.app.handlers.load_post
+        assert not bpy.app.timers.is_registered(addon.check_open_paths)
         assert not addon.addon_keymaps and addon._preset_previews is None and addon._corner_draw_handle is None
         addon.register()
         assert list(bpy.app.handlers.load_pre).count(addon._sprotile_load_pre)==1

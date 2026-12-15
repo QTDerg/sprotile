@@ -13,7 +13,7 @@ constants while their modules load.
 
 bl_info = {
     "name": "Sprotile",
-    "version": (6, 4, 0),
+    "version": (6, 4, 1),
     "author": "QTDerg, CrystalFissure",
     "blender": (4, 4, 0),
     "location": "View3D > Sidebar > Sprotile | View3D > Toolbar (Edit Mode)",
@@ -73,7 +73,7 @@ from .presets import (
 from .blend_list import (
     MESH_OT_sprotile_select_blend_patch, MESH_OT_sprotile_separate_blend_copies, SPROTILE_UL_blend_patches,
     VIEW3D_PT_sprotile_blend_list,
-    _CHANGE_HANDLERS, _sprotile_data_changed, _sprotile_frame_changed,
+    _CHANGE_HANDLERS, _sprotile_data_changed, _sprotile_frame_changed, check_open_paths,
 )
 from .blend_ops import (
     MESH_OT_sprotile_apply_blend, MESH_OT_sprotile_capture_blend_tile, MESH_OT_sprotile_feather,
@@ -182,6 +182,7 @@ def _sprotile_load_post(_dummy):
     ensure_corner_overlay()
     try:
         upgrade_file_blends()   # 5.12 blends: A and the Mask move out of their UV maps (see blend_storage)
+        check_open_paths()
     except Exception as error:   # never block opening a file
         print('Sprotile: could not upgrade the blends in this file:', error)
 
@@ -519,6 +520,9 @@ def register():
             handlers.append(_sprotile_data_changed)
     if _sprotile_frame_changed not in bpy.app.handlers.frame_change_post:
         bpy.app.handlers.frame_change_post.append(_sprotile_frame_changed)
+    # Blender restricts access to its data during add-on registration.
+    if not bpy.app.timers.is_registered(check_open_paths):
+        bpy.app.timers.register(check_open_paths, first_interval=0.0)
 
 
 def unregister():

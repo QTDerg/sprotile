@@ -3,8 +3,10 @@
 
 import bpy
 import bmesh
+import re
 import time
 from array import array
+from collections import defaultdict
 from bpy.app.handlers import persistent
 from bpy.props import IntProperty, BoolProperty
 
@@ -15,6 +17,8 @@ from bpy.props import IntProperty, BoolProperty
 
 _draw_cache = {}
 DRAW_CACHE_SECONDS = 2.0
+_path_topology = {}  # Only integer counts. Never retain face or mesh wrappers across Undo.
+_updating_paths = False
 
 
 def draw_cached(kind, mesh, compute):
@@ -38,7 +42,15 @@ def _sprotile_data_changed(*args):
     _draw_cache.clear()
     release_held_bmeshes(only_invalid=True)
     # A dependency-graph update names what changed; Undo and Redo do not, so they forget every kept occluder.
-    forget_occluders(next((item for item in args if isinstance(item, bpy.types.Depsgraph)), None))
+    graph = next((item for item in args if isinstance(item, bpy.types.Depsgraph)), None)
+    forget_occluders(graph)
+    if graph is None:
+        _path_topology.clear()
+    elif not _updating_paths and graph.mode == 'VIEWPORT' and graph.id_type_updated('MESH'):
+        # Collect first. Writing a repaired mesh can invalidate the updates iterator.
+        meshes = [update.id.original for update in graph.updates
+                  if update.is_updated_geometry and isinstance(update.id, bpy.types.Mesh)]
+        check_path_copies(meshes)
 
 
 @persistent
@@ -102,30 +114,64 @@ def path_groups(mesh):
     return _path_groups_and_seams(mesh)[0]
 
 
-def _path_groups_and_seams(mesh):
-    """Return group membership and seam IDs without relying on user-editable patch names."""
-    if mesh.is_editmode:
-        bm = bmesh.from_edit_mesh(mesh)
-        paint, patch = bm.faces.layers.int.get(PATH_PAINT_ATTRIBUTE), bm.faces.layers.int.get(SHARED_PATCH_ID)
-        if paint is None or patch is None:
-            return {}, set()
-        # BMVerts themselves: vertices made in this Edit Mode session can all have index -1.
-        pairs = [(face[patch], face[paint] == SEAM, tuple(face.verts)) for face in bm.faces
-                 if face[paint] and face[patch] > 0]
+def _face_ints(mesh, name):
+    attribute = mesh.attributes.get(name)
+    if (attribute is None or attribute.domain != 'FACE' or attribute.data_type != 'INT'
+            or len(attribute.data) != len(mesh.polygons)):
+        return None
+    result = array('i', [0]) * len(mesh.polygons)
+    attribute.data.foreach_get('value', result)
+    return result
+
+
+def _path_faces(mesh, bm, *, include_bands=False):
+    """Group brush trails, seams and (during repair) individual Path bands separately.
+
+    The second result reserves IDs that already belong to ordinary blends on a joined mesh.
+    BMVert references live only for this scan.
+    """
+    pairs, ordinary = [], set()
+    if bm is not None:
+        paint = bm.faces.layers.int.get(PATH_PAINT_ATTRIBUTE)
+        patch = bm.faces.layers.int.get(SHARED_PATCH_ID)
+        flags = bm.faces.layers.int.get(SHARED_PATCH_FLAGS) if include_bands else None
+        if patch is None or (paint is None and flags is None):
+            return pairs, ordinary
+        # Use vertices themselves because newly added vertices may all have index -1.
+        for index, face in enumerate(bm.faces):
+            identifier = face[patch]
+            if identifier <= 0:
+                continue
+            mark = face[paint] if paint is not None else 0
+            if mark in (PAINTED, BORDER, SEAM):
+                pairs.append((index, identifier, mark == SEAM, tuple(face.verts)))
+            elif flags is not None and face[flags] & PATH_FLAG:
+                pairs.append((index, identifier, ('band', identifier), tuple(face.verts)))
+            elif include_bands:
+                ordinary.add(identifier)
     else:
-        paint, patch = mesh.attributes.get(PATH_PAINT_ATTRIBUTE), mesh.attributes.get(SHARED_PATCH_ID)
-        count = len(mesh.polygons)
-        if (paint is None or patch is None or paint.domain != 'FACE' or patch.domain != 'FACE'
-                or paint.data_type != 'INT' or patch.data_type != 'INT'
-                or len(paint.data) != count or len(patch.data) != count):
-            return {}, set()
-        flags, ids = array('i', [0]) * count, array('i', [0]) * count
-        paint.data.foreach_get('value', flags)
-        patch.data.foreach_get('value', ids)
-        pairs = [(ids[i], flags[i] == SEAM, mesh.polygons[i].vertices[:])
-                 for i in range(count) if flags[i] and ids[i] > 0]
-    if not pairs:
-        return {}, set()
+        paint = _face_ints(mesh, PATH_PAINT_ATTRIBUTE)
+        flags = _face_ints(mesh, SHARED_PATCH_FLAGS) if include_bands else None
+        if paint is None and flags is None:
+            return pairs, ordinary
+        ids = _face_ints(mesh, SHARED_PATCH_ID)
+        if ids is None:
+            return pairs, ordinary
+        for i, identifier in enumerate(ids):
+            if identifier <= 0:
+                continue
+            mark = paint[i] if paint is not None else 0
+            if mark in (PAINTED, BORDER, SEAM):
+                pairs.append((i, identifier, mark == SEAM, mesh.polygons[i].vertices[:]))
+            elif flags is not None and flags[i] & PATH_FLAG:
+                pairs.append((i, identifier, ('band', identifier), mesh.polygons[i].vertices[:]))
+            elif include_bands:
+                ordinary.add(identifier)
+    return pairs, ordinary
+
+
+def _path_components(pairs):
+    """Group by shared corners within each tool. Coincident but separate vertices stay separate."""
     parent = list(range(len(pairs)))
 
     def root(item):
@@ -133,28 +179,201 @@ def _path_groups_and_seams(mesh):
             parent[item] = parent[parent[item]]
             item = parent[item]
         return item
-    path_vertices, seam_vertices, seam_ids = {}, {}, set()
-    for position, (identifier, is_seam, vertices) in enumerate(pairs):
-        owner = seam_vertices if is_seam else path_vertices
-        if is_seam:
-            seam_ids.add(identifier)
+    owners = defaultdict(dict)
+    for position, (_index, _identifier, kind, vertices) in enumerate(pairs):
+        owner = owners[kind]
         for vertex in vertices:
             other = owner.setdefault(vertex, position)
             a, b = root(position), root(other)
             if a != b:
                 parent[max(a, b)] = min(a, b)
     components = {}
-    for position, (identifier, _seam, _vertices) in enumerate(pairs):
-        components.setdefault(root(position), set()).add(identifier)
+    for position, (index, identifier, _kind, _vertices) in enumerate(pairs):
+        components.setdefault(root(position), {}).setdefault(identifier, []).append(index)
+    return components.values()
+
+
+def _path_groups_and_seams(mesh):
+    """Return group membership and seam IDs without relying on user-editable patch names."""
+    bm = bmesh.from_edit_mesh(mesh) if mesh.is_editmode else None
+    pairs, _ = _path_faces(mesh, bm)
+    if not pairs:
+        return {}, set()
+    seam_ids = {identifier for _, identifier, seam, _ in pairs if seam}
     recorded = {record.patch_id for record in mesh.sprotile_blend_patches}
     result = {}
-    for identifiers in components.values():
+    for identifiers in _path_components(pairs):
         listed = [identifier for identifier in identifiers if identifier in recorded]
         if listed:
             lead = min(listed)
             for identifier in identifiers:
-                result.setdefault(identifier, lead)   # an id shared by two separate paths stays with the first
+                result.setdefault(identifier, lead)
     return result, seam_ids
+
+
+def _band_footprint(mesh, bm, mask, indices):
+    """Shift+D repeats a face's mask coordinates. Cutting a gap in a strip does not."""
+    if bm is not None:
+        return {tuple(sorted(tuple(loop[mask].xy) for loop in bm.faces[i].loops)) for i in indices}
+    return {tuple(sorted(tuple(mask.data[j].vector.xy) for j in mesh.polygons[i].loop_indices)) for i in indices}
+
+
+def _copy_groups(mesh, bm, records, mask, pairs, ordinary):
+    """Brush islands own their fill and borders. A regular Path band owns a layout."""
+    bands = {identifier for _, identifier, kind, _ in pairs if isinstance(kind, tuple)}
+    seen, footprints, copies = {}, {}, []
+    for component in _path_components(pairs):
+        for source in sorted(component):
+            indices = component[source]
+            # Joining meshes preserves the recipient's records only. Reserve
+            # IDs used by ordinary blends and recover unlisted path patches.
+            if source in ordinary or source not in records:
+                copies.append((source, indices))
+                continue
+            if source not in seen:
+                seen[source] = indices
+                continue
+            if source in bands:
+                if records[source].parts > 1:
+                    continue   # Existing UVs intentionally grouped several distinct islands.
+                if source not in footprints:
+                    footprints[source] = _band_footprint(mesh, bm, mask, seen[source])
+                current = _band_footprint(mesh, bm, mask, indices)
+                if footprints[source].isdisjoint(current):
+                    footprints[source].update(current)
+                    continue
+            copies.append((source, indices))
+    return copies
+
+
+def _split_path_copies(mesh, bm, mask):
+    pairs, ordinary = _path_faces(mesh, bm, include_bands=True)
+    if not pairs:
+        return False
+    if bm is not None:
+        bm.faces.ensure_lookup_table()
+    patch = bm.faces.layers.int[SHARED_PATCH_ID] if bm is not None else mesh.attributes[SHARED_PATCH_ID]
+    records = {}
+    for record in mesh.sprotile_blend_patches:
+        records.setdefault(record.patch_id, record)
+    copies = _copy_groups(mesh, bm, records, mask, pairs, ordinary)
+    if not copies:
+        return False
+    live = ordinary.union(identifier for _, identifier, _, _ in pairs)
+    seams = {i for i, _, kind, _ in pairs if kind is True}
+    # Shift+D can snapshot face IDs before our update. Redo can then restore
+    # the old IDs while retaining the new list records. Reuse only our own
+    # inactive records for this source, never a different blend's Undo data.
+    spare = {}
+    for identifier, record in records.items():
+        if identifier not in live and record.get('_path_copy_of'):
+            spare[record['_path_copy_of'], record.name] = identifier
+    largest = max(max(records), max(live))
+    names = {r.name for r in records.values() if r.patch_id in live}
+    additions, edits = [], []
+    last_id = 0
+    for source, indices in copies:
+        original = records.get(source)
+        if original is None or source in ordinary:
+            largest += 1
+            tool = 'Seam' if indices[0] in seams else 'Path'
+            additions.append((largest, source, f'{tool} {largest}', 1))
+            edits.append((indices, source, largest))
+            last_id = largest
+            continue
+        base = original.name or f'Path {source}'
+        if original.get('_path_copy_of'):
+            # Keep successive duplicates readable, e.g. Walk copy, Walk copy 2.
+            base = re.sub(r' copy(?: \d+)?$', '', base)
+        name = base + ' copy'
+        suffix = 2
+        while name in names:
+            name = f'{base} copy {suffix}'
+            suffix += 1
+        names.add(name)
+        new_id = spare.get((source, name))
+        # Keep the copied lead (and its custom name) first, even if a removed
+        # path left only some of its former records available for reuse.
+        if new_id is None or new_id <= last_id:
+            largest += 1
+            new_id = largest
+            additions.append((new_id, source, name, original.parts))
+        last_id = new_id
+        edits.append((indices, source, new_id))
+
+    # Only names, membership IDs and the source hint change. The settings,
+    # texture coordinates, original tiles, selection and visibility stay put.
+    collection = mesh.sprotile_blend_patches
+    start = len(collection)
+    def write_ids(restore=False):
+        for indices, source, identifier in edits:
+            value = source if restore else identifier
+            for index in indices:
+                if bm is not None:
+                    bm.faces[index][patch] = value
+                else:
+                    patch.data[index].value = value
+
+    try:
+        for identifier, source, name, parts in additions:
+            record = collection.add()
+            record.patch_id, record.name, record.parts = identifier, name, parts
+            record['_path_copy_of'] = source
+        write_ids()
+        if bm is not None:
+            bmesh.update_edit_mesh(mesh, loop_triangles=False, destructive=False)
+            keep_undo_in_step()
+        else:
+            mesh.update()
+    except Exception:
+        write_ids(restore=True)
+        while len(collection) > start:
+            collection.remove(len(collection) - 1)
+        raise
+    _shared_patch_hints.clear()
+    _draw_cache.clear()
+    _patch_overview_cache.pop(mesh.as_pointer(), None)
+    return True
+
+
+def check_open_paths():
+    """One pass after enabling or upgrading with an existing file already open."""
+    check_path_copies(bpy.data.meshes)
+
+
+def check_path_copies(meshes):
+    """Repair copied IDs on topology changes, outside all UI drawing code."""
+    global _updating_paths
+    if _updating_paths:
+        return
+    _updating_paths = True
+    changed = False
+    try:
+        for mesh in meshes:
+            if (mesh.library is not None or not mesh.is_editable or not mesh.sprotile_blend_patches
+                    or mesh.get(BLEND_MESH_TAG) not in (2, 3)):
+                continue
+            try:
+                bm = bmesh.from_edit_mesh(mesh) if mesh.is_editmode else None
+                key = mesh.session_uid
+                counts = ((len(bm.verts), len(bm.edges), len(bm.faces)) if bm is not None else
+                          (len(mesh.vertices), len(mesh.edges), len(mesh.polygons)))
+                if _path_topology.get(key) == counts:
+                    continue
+                if len(_path_topology) >= 128:
+                    _path_topology.clear()
+                layers = edit_blend_layers(mesh, bm) if bm is not None else object_blend_layers(mesh)
+                if any(layer is None for layer in (layers.b, layers.mask, layers.base, layers.factor)):
+                    continue
+                changed |= _split_path_copies(mesh, bm, layers.mask)
+            except (RuntimeError, ValueError, ReferenceError, TypeError, OverflowError) as error:
+                print('Sprotile: could not separate path copies on', mesh.name, error)
+                continue
+            _path_topology[key] = counts
+    finally:
+        _updating_paths = False
+    if changed:
+        tag_redraw_view3d()
 
 
 def live_patch_records(mesh, overview=None):
@@ -391,10 +610,13 @@ class VIEW3D_PT_sprotile_blend_list(bpy.types.Panel):
 
 # Names from other Sprotile modules, used when functions run. Imported after this module's own
 # definitions so that modules which use each other can load (see __init__.py).
-from .blend_settings import OVERLAY_FLAG, PATH_FLAG, SHARED_PATCH_FLAGS, SHARED_PATCH_ID
+from .blend_settings import (BLEND_MESH_TAG, OVERLAY_FLAG, PATH_FLAG, SHARED_PATCH_FLAGS,
+                             SHARED_PATCH_ID, _shared_patch_hints)
 from .tiles import edit_mesh_objects, is_editable_mesh
 from .blend_shared import separate_blend_copies, separate_selected_blend_copies
-from .core import feature_enabled, release_held_bmeshes
-from .path_brush import PATH_PAINT_ATTRIBUTE
+from .core import feature_enabled, keep_undo_in_step, release_held_bmeshes
+from .path_brush import PATH_PAINT_ATTRIBUTE, PAINTED, BORDER
+from .blend_storage import edit_blend_layers, object_blend_layers
 from .seam import SEAM
 from .brush import forget_occluders
+from .draw import tag_redraw_view3d

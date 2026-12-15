@@ -34,7 +34,7 @@ Give all six sides of a cube a brick texture, then put a leaf on just one side. 
 ## Install or update Sprotile
 <!-- Guide | installation, extensions, upgrade, linux, zip, module loaded with no associated file, legacy, enable -->
 
-Use Blender 4.4 or later. The 6.4.0 installer is named **Sprotile-6.4.0.zip**.
+Use Blender 4.4 or later. The 6.4.1 installer is named **Sprotile-6.4.1.zip**.
 
 1. For a published build, download the named ZIP under **Assets** on the [releases page](https://github.com/QTDerg/sprotile/releases/latest). For a local build, use the ZIP from the project's **dist** folder.
 2. If you used the original single-file add-on, disable and remove that copy in **Edit → Preferences → Add-ons**. Restart Blender. Existing extension users can install over their current version.
@@ -56,6 +56,7 @@ An **atlas** is one image containing a grid of tiles. A **face** is one polygon 
 | Fade moss into brick | [Blend two tiles](#blend-two-tiles) |
 | Brush in a soft worn spot | [Paint B by hand](#paint-b-by-hand) |
 | Draw a winding trail | [Path Brush](#paint-paths-and-blend-seams) |
+| Make an independent copy of a trail | [Duplicate a path](#duplicate-a-path) |
 | Make a straight strip with soft edges | [Path](#make-a-straight-path) |
 | Soften the border between tiles already on the mesh | [Blend This Seam](#blend-a-seam) |
 | Add a decal or a stain | [Overlay Browser](#layer-an-overlay) or [Soften B](#make-a-soft-moss-stain) |
@@ -182,6 +183,19 @@ Use **Path brush** for a winding road. Each face you paint becomes B. A row of n
 
 **Edit a path.** In Edit Mode, use **Paint Selected** or **Clear Selected** to change a section. **Reapply B to All Paths** changes the tile, style and feather across the active mesh's paths. Use it only when you want that wider change.
 
+## Duplicate a path
+<!-- Tutorial | duplicate paths, Shift+D, copy path, independent edits, rename, disconnected, separate blend copies, duplicated path, seam, join, Ctrl+J, blends on this mesh -->
+
+Start with a [painted path](#paint-paths-and-blend-seams) on a mesh. Finish the brush with **Enter**.
+
+1. In Edit Mode, open **Texture Blend → Blends on This Mesh**. Choose the path row and click **Select Faces** to include its fading borders.
+2. Press **Shift+D**, move the copy and click to confirm. Sprotile gives each disconnected copy its own row, even when the two sit on top of each other.
+3. Double-click the new row's name to rename it. Click **Select Faces** on each row in turn.
+
+**Check your result.** Each row selects just its own trail and borders. To adjust a fade, select an edge face of the copy and change **Feather** in **Edit Blend**. The original should stay as it was. **Reapply B to All Paths** still changes every path on the mesh.
+
+The same behaviour applies to duplicated seams and ordinary shared Path bands. Paths joined at a vertex form one continuous brush trail. A band deliberately fitted across several pieces using **Existing UVs** keeps those pieces together. If an older file contains disconnected copies with shared IDs, Sprotile checks them when the file opens. Save the file to keep the new entries.
+
 ## Make a straight path
 <!-- Tutorial | band, narrow strip, path width, centre, center, direction, angle, wear, path edges -->
 
@@ -276,7 +290,7 @@ Open **Texture Blend → Blends on This Mesh** to see shared blends on the activ
 
 **Shared Material** keeps the atlas material. **Separate Material** creates a material whose controls affect its users. Use Material Properties to select separate material users. For the supplied Unreal blend workflow, use Shared Material.
 
-After duplicating geometry, two copies may share a row or respond to the same slider. In Edit Mode select the copied faces, press **F3** and run **Separate Blend Copies**. Verify each copy has its own row before editing. Use **Alt+H** to reveal hidden faces if a row has no visible faces.
+[Duplicated paths and seams](#duplicate-a-path) get their own rows automatically. For other blend types that show a shared-copy warning, select the copied faces in Edit Mode, press **F3** and run **Separate Blend Copies**. Use **Alt+H** to reveal hidden faces if a row has no visible faces.
 
 ## Why is the old tile still showing?
 <!-- Troubleshooting | wrong texture, old B, stale tile, swap texture, change tile, replace B, repaint, paint blend edge, remove blend, clear, edit blend, reapply -->

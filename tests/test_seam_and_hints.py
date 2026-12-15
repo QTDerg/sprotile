@@ -110,6 +110,27 @@ def test_straight_seam_fades_both_sides_into_each_other():
     assert addon._patch_overview_cache[obj.data.as_pointer()][lead] == (8, 0, 'SEAM')
 
 
+def test_duplicate_seam_keeps_one_row_per_copy():
+    obj, _atlas = ground(RIGHT_HALF)
+    select_edges_between(obj, STRAIGHT)
+    assert bpy.ops.mesh.sprotile_blend_seam() == {'FINISHED'}
+    mesh = obj.data
+    bpy.ops.mesh.select_mode(type='FACE')
+    source = min(addon.path_groups(mesh).values())
+    assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=source, frame=False) == {'FINISHED'}
+    assert bpy.ops.mesh.duplicate() == {'FINISHED'}
+    bpy.context.view_layer.update()
+    leads = set(addon.path_groups(mesh).values())
+    assert len(leads) == 2 and source in leads
+    assert sum(addon.patch_list_visibility(mesh)) == 2
+    assert all(addon._patch_overview_cache[mesh.as_pointer()][i] == (8, 0, 'SEAM') for i in leads)
+    duplicate, = leads - {source}
+    assert bpy.ops.mesh.sprotile_select_blend_patch(patch_id=duplicate, frame=False) == {'FINISHED'}
+    bm = bmesh.from_edit_mesh(mesh)
+    assert {f.index for f in bm.faces if f.select} == set(range(16, 24))
+    pp.leave()
+
+
 def test_feather_narrows_the_fade_towards_the_seam():
     obj, atlas = ground(RIGHT_HALF)
     bpy.context.scene.sprotile_blend_defaults.width = 0.5
@@ -568,7 +589,7 @@ def test_path_brush_hover_preview():
 results = []
 for test in (test_straight_seam_fades_both_sides_into_each_other, test_feather_narrows_the_fade_towards_the_seam,
              test_seam_with_a_corner_and_an_island, test_selected_faces_mean_the_edges_between_them,
-             test_one_side_only,
+             test_one_side_only, test_duplicate_seam_keeps_one_row_per_copy,
              test_update_path_and_remove_blend_with_a_seam, test_refresh_keeps_a_seam_that_replaced_path_borders,
              test_seam_refusals_change_nothing, test_a_refusal_in_a_later_tile_group_takes_everything_back,
              test_a_seam_nothing_can_blend_creates_nothing, test_edge_select_keeps_every_selected_edge,
