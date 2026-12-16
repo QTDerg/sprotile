@@ -227,16 +227,19 @@ def test_seamed_closed_surface():
 
 def test_injected_solver_failure_cleanup():
     bm=mesh()
-    original_bpy=addon.bpy
+    # Limit the simulated solver failure to the mapping module. Blender also
+    # runs dependency graph handlers during the temporary scene's lifetime.
+    mapping = addon.mapping
+    original_bpy = mapping.bpy
     def broken_unwrap(*args,**kwargs):
         raise RuntimeError('Adversarially injected native solver failure')
-    addon.bpy=SimpleNamespace(data=bpy.data,context=bpy.context,
-                             ops=SimpleNamespace(object=bpy.ops.object,mesh=bpy.ops.mesh,
-                                                 uv=SimpleNamespace(unwrap=broken_unwrap)))
+    mapping.bpy = SimpleNamespace(data=bpy.data, context=bpy.context,
+                                  ops=SimpleNamespace(object=bpy.ops.object, mesh=bpy.ops.mesh,
+                                                      uv=SimpleNamespace(unwrap=broken_unwrap)))
     try:
         return expect_rejected(bm,Matrix.Identity(4),'UNFOLD','Could not unfold')
     finally:
-        addon.bpy=original_bpy
+        mapping.bpy = original_bpy
         bm.free()
 
 

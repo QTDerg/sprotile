@@ -1,0 +1,12 @@
+Sprotile 6.4.2
+Blender 4.4 or later
+
+JOINING PATHS
+When you join a mesh carrying a straight Path band to one with a Path
+Brush trail, each keeps its own row in Blends on This Mesh. This works
+with either mesh active, even if both originally used the same patch ID.
+Select Faces on each row selects just that path.
+
+INSTALL
+Drag Sprotile-6.4.2.zip into Blender to update the extension.
+For the illustrated tutorials, press F3 and choose Search Sprotile Help.

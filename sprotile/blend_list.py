@@ -220,7 +220,9 @@ def _band_footprint(mesh, bm, mask, indices):
 
 def _copy_groups(mesh, bm, records, mask, pairs, ordinary):
     """Brush islands own their fill and borders. A regular Path band owns a layout."""
-    bands = {identifier for _, identifier, kind, _ in pairs if isinstance(kind, tuple)}
+    # Ctrl+J can give a brush trail and a band the same patch ID. Only two
+    # actual band fragments can be parts of one deliberately split layout.
+    band_faces = {index for index, _, kind, _ in pairs if isinstance(kind, tuple)}
     seen, footprints, copies = {}, {}, []
     for component in _path_components(pairs):
         for source in sorted(component):
@@ -233,7 +235,7 @@ def _copy_groups(mesh, bm, records, mask, pairs, ordinary):
             if source not in seen:
                 seen[source] = indices
                 continue
-            if source in bands:
+            if indices[0] in band_faces and seen[source][0] in band_faces:
                 if records[source].parts > 1:
                     continue   # Existing UVs intentionally grouped several distinct islands.
                 if source not in footprints:

@@ -188,6 +188,49 @@ def test_join_path_onto_ordinary_blend_with_same_id():
     return 'Joining a path preserves the ordinary blend and gives the incoming fill and borders editable records.'
 
 
+def test_join_path_band_and_brushed_trail_with_same_id():
+    """A band's mask and a trail's fill can be disjoint even when both use ID 1."""
+    for keep_band in (True, False):
+        band, atlas, mat = setup()
+        controls = bpy.context.scene.sprotile_blend_defaults
+        controls.path = True
+        try:
+            band_id = apply(band, atlas, [0, 1, 2, 6, 7, 8, 12, 13, 14], 'PLAIN').patch_id
+        finally:
+            controls.path = False
+        t.leave()
+        trail = grid(mat, size=4)
+        trail.location.x = 20
+        t.select_faces(trail, [5, 6])
+        assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+        assert set(addon.path_groups(trail.data).values()) == {band_id}
+        t.leave()
+        receiver = band if keep_band else trail
+        title = 'Bridge crossing' if keep_band else 'Winding trail'
+        addon.patch_record(receiver.data, band_id).name = title
+        band.select_set(True)
+        bpy.context.view_layer.objects.active = receiver
+        assert bpy.ops.object.join() == {'FINISHED'}
+        bpy.context.view_layer.update()
+
+        mesh = receiver.data
+        rows = {mesh.sprotile_blend_patches[i].patch_id: i
+                for i, shown in enumerate(addon.patch_list_visibility(mesh)) if shown}
+        assert len(rows) == 2 and band_id in rows, (keep_band, rows)
+        assert mesh.sprotile_blend_patches[rows[band_id]].name == title
+        for identifier, index in rows.items():
+            is_band = (identifier == band_id) == keep_band
+            bpy.context.scene.sprotile_patch_list_index = index
+            assert bpy.ops.mesh.sprotile_select_blend_patch(frame=False) == {'FINISHED'}
+            bm = bmesh.from_edit_mesh(mesh)
+            centres = [receiver.matrix_world @ f.calc_center_median() for f in bm.faces if f.select]
+            assert len(centres) == (9 if is_band else 12) and all((p.x < 10) == is_band for p in centres)
+            active = addon.active_shared_patch(bpy.context)
+            assert active.patch_id == identifier and active.path == is_band
+        t.leave()
+    return 'Joining a Path band and a Path Brush trail in either order keeps each row independently selectable.'
+
+
 def test_overview_speed():
     obj, atlas, mat = setup()
     t.leave()
@@ -263,7 +306,7 @@ def test_icons_exist():
 
 results = []
 for test in (test_overview_and_list, test_select_faces, test_select_visible_copy_when_first_hidden,
-             test_join_path_onto_ordinary_blend_with_same_id,
+             test_join_path_onto_ordinary_blend_with_same_id, test_join_path_band_and_brushed_trail_with_same_id,
              test_overview_speed, test_preset_name_from_blend,
              test_draw_cache, test_icons_exist):
     try:

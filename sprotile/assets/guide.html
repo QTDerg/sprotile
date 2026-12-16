@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Sprotile 6.4.1 · Field guide</title>
+<title>Sprotile 6.4.2 · Field guide</title>
 <style>
 :root{--ink:#1a302d;--pine:#133d36;--green:#12634c;--soft:#e1efe2;--muted:#516963;--paper:#f5f6f0;--line:#d6ded4;--top:78px}
 *{box-sizing:border-box}
@@ -113,7 +113,7 @@ ol li{padding-left:35px}
 <header><div class="bar">
 <a class="brand" href="#put-brick-and-a-leaf-on-a-cube">
 <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><path fill="#a6d88d" d="M1 4h15v15H1zM1 22h15v15H1zM19 22h15v15H19z"/><path fill="#ffc467" d="M22 1h15v15H22z"/><path fill="#579a72" d="M1 15h15v4H1zM1 33h15v4H1zM19 33h15v4H19z"/><path fill="#d79146" d="M22 12h15v4H22z"/></svg>
-<span><strong>Sprotile</strong><small>Field guide · 6.4.1</small></span></a>
+<span><strong>Sprotile</strong><small>Field guide · 6.4.2</small></span></a>
 <button type="button" id="menu" aria-expanded="false" aria-controls="topics">Topics ☰</button>
 <form role="search" autocomplete="off">
 <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
@@ -150,6 +150,7 @@ ol li{padding-left:35px}
 <a href="#fix-a-grey-mesh-or-misaligned-tile">Grey mesh or wrong tile</a>
 <a href="#fix-an-empty-overlay-scan">Empty overlay scan</a>
 <h2>Release notes</h2>
+<a href="#release-6-4-2">Sprotile 6.4.2</a>
 <a href="#release-6-4-1">Sprotile 6.4.1</a>
 <a href="#release-6-4-0">Sprotile 6.4.0</a>
 <a href="#release-6-3-4">Sprotile 6.3.4</a>
@@ -193,7 +194,7 @@ ol li{padding-left:35px}
 <p class="check"><strong>Check your result.</strong> One face shows the leaf. Turn the cube to check that the other faces still show brick. If the leaf covers every face, undo once, select a single face and apply again.</p>
 </article>
 <article id="install-or-update-sprotile" data-kind="Guide" data-keywords="installation, extensions, upgrade, linux, zip, module loaded with no associated file, legacy, enable"><div class="eyebrow">Start here <span>/</span> Guide</div><h1>Install or update Sprotile</h1>
-<p>Use Blender 4.4 or later. The 6.4.1 installer is named <strong>Sprotile-6.4.1.zip</strong>.</p>
+<p>Use Blender 4.4 or later. The 6.4.2 installer is named <strong>Sprotile-6.4.2.zip</strong>.</p>
 <ol>
 <li>For a published build, download the named ZIP under <strong>Assets</strong> on the <a href="https://github.com/QTDerg/sprotile/releases/latest">releases page</a>. For a local build, use the ZIP from the project&#x27;s <strong>dist</strong> folder.</li>
 <li>If you used the original single-file add-on, disable and remove that copy in <strong>Edit → Preferences → Add-ons</strong>. Restart Blender. Existing extension users can install over their current version.</li>
@@ -449,6 +450,17 @@ ol li{padding-left:35px}
 <li><strong>Old preview.</strong> Click <strong>Rescan Overlay Cells</strong> after painting, reloading or replacing an image, changing Alpha Mode or Color Space, or opening scans saved in 6.3.1 or earlier. A rescan refreshes the thumbnails and keeps a cell selected when it still matches.</li>
 <li><strong>Large sheet.</strong> Use <strong>Scan with Less Memory</strong> when available. It needs OpenImageIO, one 8-bit RGBA image of at least 4,194,304 pixels, sRGB or Non-Color and <strong>View as Render</strong> off. Allow about 64 MiB of temporary disk space for a 4096 × 4096 sheet. The temporary TIFF includes unsaved paint edits.</li>
 </ul>
+</article>
+<article id="release-6-4-2" data-kind="Release" data-keywords="update release notes changelog changes 6.4.2"><div class="eyebrow">Release notes <span>/</span> Release</div><h1>Sprotile 6.4.2</h1>
+<pre>JOINING PATHS
+When you join a mesh carrying a straight Path band to one with a Path
+Brush trail, each keeps its own row in Blends on This Mesh. This works
+with either mesh active, even if both originally used the same patch ID.
+Select Faces on each row selects just that path.
+
+INSTALL
+Drag Sprotile-6.4.2.zip into Blender to update the extension.
+For the illustrated tutorials, press F3 and choose Search Sprotile Help.</pre>
 </article>
 <article id="release-6-4-1" data-kind="Release" data-keywords="update release notes changelog changes 6.4.1"><div class="eyebrow">Release notes <span>/</span> Release</div><h1>Sprotile 6.4.1</h1>
 <pre>DUPLICATE A PATH

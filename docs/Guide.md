@@ -34,7 +34,7 @@ Give all six sides of a cube a brick texture, then put a leaf on just one side. 
 ## Install or update Sprotile
 <!-- Guide | installation, extensions, upgrade, linux, zip, module loaded with no associated file, legacy, enable -->
 
-Use Blender 4.4 or later. The 6.4.1 installer is named **Sprotile-6.4.1.zip**.
+Use Blender 4.4 or later. The 6.4.2 installer is named **Sprotile-6.4.2.zip**.
 
 1. For a published build, download the named ZIP under **Assets** on the [releases page](https://github.com/QTDerg/sprotile/releases/latest). For a local build, use the ZIP from the project's **dist** folder.
 2. If you used the original single-file add-on, disable and remove that copy in **Edit → Preferences → Add-ons**. Restart Blender. Existing extension users can install over their current version.
