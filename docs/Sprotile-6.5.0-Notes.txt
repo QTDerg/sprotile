@@ -1,0 +1,25 @@
+Sprotile 6.5.0
+Blender 4.4 or later
+
+CHANGE ONE PATH
+Select a centre or border face of a Path Brush trail. In Texture Blend,
+choose New Blend and then Quick start → Path brush. Capture B, choose
+Style and Feather and click Reapply B to Selected Paths. This updates
+the connected trail while leaving disconnected copies and hidden faces
+alone. Shift-select several trails to update them together.
+
+Reapply B to All Paths still updates every trail on the active mesh.
+Use Edit Blend for a single border face, a straight Path band or a seam.
+
+BRUSH FIXES
+Painting beside an existing seam now preserves the seam and its fade.
+Refreshing a trail preserves separate stroke records and custom names.
+Path Brush shows Straight, Grass Edge and Snow Drift. Use the Overlay
+cell task for transparent decals and Paint B by hand for vertex paint.
+
+OFFLINE HELP
+Press F3 and choose Search Sprotile Help. Try “change one path”,
+“Shift D” or “v6.5”. The illustrated guide works without a connection.
+
+INSTALL
+Drag Sprotile-6.5.0.zip into Blender to update the extension.

@@ -1,4 +1,4 @@
-"""Path brush (5.15, experimental): paint whole faces with tile B; the faces around them blend into it.
+"""Path Brush paints whole faces with tile B and blends the faces around them.
 
 Spyro builds paths from whole tiles plus transition tiles, and this does the same with shared blends:
 - a painted face becomes B (a Painted Only patch at Position 1), keeping its own tile underneath as A;
@@ -7,7 +7,7 @@ Spyro builds paths from whole tiles plus transition tiles, and this does the sam
   faces are B and the rest A, fitted with one straight transition (direction, centre and width) in the face's own
   tile layout. With Grass Edge or Snow Drift the transition gets tufts or drifts.
 - painting is remembered per face in PATH_PAINT_ATTRIBUTE (1 painted, 2 border). Strokes and erasing update
-  the neighbours of the changed faces. Reapply B to All Paths uses the current settings across the mesh.
+  the neighbours of the changed faces. Reapply B can update selected trails or every trail on the mesh.
 
 Both kinds are ordinary shared patches: Remove Blend, Edit Active and Unreal export treat them like any other.
 A face's A stays the tile it shows now, and B lies on it with the same turn and flip (Existing UVs per face).
@@ -159,6 +159,28 @@ def read_path_marks(bm, layer):
     return {face.index: face[layer] for face in bm.faces if face[layer] in (PAINTED, BORDER)}
 
 
+def selected_path_marks(bm, layer, membership, selected):
+    """Follow the same shared corners as Blends on This Mesh, even before duplicate IDs are repaired.
+
+    A visible centre or border can start a selection. Hidden faces connect the trail but keep their data.
+    Ignore seams, ordinary blends and stale markers left without a patch.
+    """
+    if layer is None or membership is None:
+        return {}
+    queue = [bm.faces[index] for index in selected if not bm.faces[index].hide]
+    visited, marks = set(), {}
+    while queue:
+        face = queue.pop()
+        if face.index in marks or face[layer] not in (PAINTED, BORDER) or face[membership] <= 0:
+            continue
+        marks[face.index] = face[layer]
+        for vert in face.verts:
+            if vert not in visited:
+                visited.add(vert)
+                queue.extend(vert.link_faces)
+    return marks
+
+
 def same_path_transform(first, second):
     return first is not None and second is not None and all(abs(a - b) <= 2e-6 for a, b in zip(first, second))
 
@@ -207,8 +229,8 @@ def local_path_borders(obj, bm, scope, base, mark, added, captured, layer, membe
         if face.hide or mark(index) == PAINTED:
             continue
         tool_mark = face[layer] if layer is not None else 0
-        if membership is not None and face[membership] and not tool_mark:
-            continue  # ordinary blends take precedence over automatic borders
+        if membership is not None and face[membership] and tool_mark not in (PAINTED, BORDER):
+            continue  # seams and ordinary blends take precedence over automatic borders
         material_image = atlas(face.material_index)
         if material_image is None:
             continue
@@ -242,19 +264,20 @@ def local_path_borders(obj, bm, scope, base, mark, added, captured, layer, membe
     return borders, protected
 
 
-def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
-    """Paint faces (add), erase them (remove) or redo every path face with the current settings (refresh).
+def update_path(context, obj, add=(), remove=(), refresh=False, session=None, *, refresh_selected=None):
+    """Paint faces, erase them or reapply B to all trails or the ones touching refresh_selected.
 
-    One transaction: successful Apply calls roll back if a later tile fails, and the path
-    markers are only written after all tiles have been placed. Faces that can't be blended (hidden, no area, or a material without
-    B's atlas) are skipped. Returns (faces painted, faces blended at the border, faces skipped). Raises ValueError
-    like Apply Blend does, leaving the mesh as it was.
+    Apply calls roll back if a later tile fails. Write path markers after all tiles have been placed.
+    Painting skips unusable faces. Reapplying checks all visible targets before changing any of them.
+    Returns (faces painted, faces blended at the border, faces skipped).
 
     The work is in proportion to the faces that change, not to the mesh or to the path so far: only the faces
     around the change are looked at again, and the faces to blend are named to Apply directly, so the selection is
     neither read nor touched. session (a dict the Path Brush keeps while it runs) carries the path markers from
     one batch to the next, which saves reading them from every face each time; session['changed'] is set when
     the mesh was changed."""
+    refreshing_selection = refresh_selected is not None
+    refresh = refresh or refreshing_selection
     scene = context.scene
     image = scene.sprotile_blend_b.image
     if image is None and (add or refresh):
@@ -271,21 +294,29 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
     # The markers as they are (base) are only read here; what this call changes is collected in `delta` and
     # written, to the mesh and to the session, once the blends are in place.
     trusted = session is not None and session.get('bm') is bm and session.get('faces') == len(bm.faces)
-    base = session['marks'] if trusted else read_path_marks(bm, layer)
+    if refreshing_selection:
+        base = selected_path_marks(bm, layer, membership, refresh_selected)
+        if not any(value == PAINTED and not bm.faces[index].hide for index, value in base.items()):
+            raise ValueError('Select a Path Brush trail or its border with a visible painted face')
+    else:
+        base = session['marks'] if trusted else read_path_marks(bm, layer)
     delta = {}
 
     def mark(index):
         return delta[index] if index in delta else base.get(index, 0)
     changed, skipped = set(), 0
-    if not trusted:
+    if not trusted and not refreshing_selection:
         for index, value in base.items():
             # Remove Blend (or an Undo past the blend) took this painted face back to its tile: it is ground again.
             # (While the brush runs nothing else can do that between its batches.)
             if value == PAINTED and (membership is None or not bm.faces[index][membership]):
                 delta[index] = 0
                 changed.add(index)
+
     def border_usable(face):
         # Refresh redoes path borders and leaves ordinary blends and seams alone.
+        if refreshing_selection and face.index not in base:
+            return False  # preserve the footprint, including any manually removed borders
         if not usable(face):
             return False
         tool_mark = face[layer] if layer is not None else 0
@@ -314,8 +345,15 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
     local_borders = {}
     if refresh:
         painted = {index for index in set(base) | set(delta) if mark(index) == PAINTED}
+        for index in base:
+            face = bm.faces[index]
+            if face.hide or usable(face):
+                continue
+            if face.calc_area() <= 1e-10:
+                raise ValueError('A path face has no area. Repair the face before reapplying B')
+            raise ValueError('Capture B from the same atlas as the path faces')
         region = path_region(bm, painted, border_usable)
-        scope = set(base) | region
+        scope = region if refreshing_selection else set(base) | region
         changed |= scope
         border = sorted(index for index in region if mark(index) != PAINTED)
         targets = {index: [float(any(mark(other.index) == PAINTED
@@ -349,7 +387,13 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
         key = (atlas, tuple(round(value, 6) for value in transform))
         by_tile.setdefault(key, (transform, []))[1].append(index)
     if refresh:
-        batches = [(kept, face_components(bm, fill) + [[index] for index in border])]
+        # Adjacent strokes can already own separate records. Merging them on refresh can
+        # discard a custom row name or leave an unused record for every stroke.
+        strokes = {}
+        for index in fill:
+            strokes.setdefault(bm.faces[index][membership], []).append(index)
+        groups = [group for stroke in strokes.values() for group in face_components(bm, stroke)]
+        batches = [(kept, groups + [[index] for index in border])]
     else:
         batches = [(kept, face_components(bm, fill))]
         for (atlas, _), (transform, indices) in by_tile.items():
@@ -417,7 +461,7 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
             base[index] = value
         else:
             base.pop(index, None)
-    if session is not None:
+    if session is not None and not refreshing_selection:
         session.update(bm=bm, faces=len(bm.faces), marks=base, changed=True)
     bmesh.update_edit_mesh(mesh, loop_triangles=False, destructive=False)
     tag_redraw_view3d()
@@ -426,19 +470,30 @@ def update_path(context, obj, add=(), remove=(), refresh=False, session=None):
 
 def _report_result(operator, painted, border, verb='Painted'):
     if painted or border:
-        operator.report({'INFO'}, f'{verb} {painted} face{"s" if painted != 1 else ""}; '
-                                  f'{border} face{"s" if border != 1 else ""} blend into the path')
+        operator.report({'INFO'}, f'{verb} {painted} path face{"s" if painted != 1 else ""} '
+                                  f'and {border} border face{"s" if border != 1 else ""}')
 
 
 class MESH_OT_sprotile_path_from_selection(bpy.types.Operator):
-    """Paint the selected faces with tile B and blend the faces around them into it; Clear takes faces back out"""
+    """Paint or clear faces, or update paths with the current tile B and edge settings"""
     bl_idname = 'mesh.sprotile_path_selection'
     bl_label = 'Path from Selection'
     bl_options = {'REGISTER', 'UNDO'}
     action: EnumProperty(items=[('ADD', 'Paint', 'Make the selected faces part of the path'),
                                 ('REMOVE', 'Clear', 'Take the selected faces out of the path'),
-                                ('REFRESH', 'Update', 'Redo every path face with the current Style, Feather and B')],
+                                ('REFRESH', 'Update All Paths', 'Update every Path Brush trail on the active mesh'),
+                                ('REFRESH_SELECTED', 'Update Selected Paths', 'Update the trails touching the selection')],
                          default='ADD', options={'SKIP_SAVE'})
+
+    @classmethod
+    def description(cls, context, properties):
+        if properties.action == 'REFRESH_SELECTED':
+            return 'Select a centre or border face to update the whole connected trail with B, Style and Feather'
+        if properties.action == 'REFRESH':
+            return 'Apply B, Style and Feather to every Path Brush trail on the active mesh, including unselected trails'
+        if properties.action == 'REMOVE':
+            return 'Take the selected faces out of the path and update the surrounding borders'
+        return 'Paint the selected faces with B and blend the surrounding ground into the path'
 
     @classmethod
     def poll(cls, context):
@@ -449,16 +504,19 @@ class MESH_OT_sprotile_path_from_selection(bpy.types.Operator):
 
     def execute(self, context):
         obj = context.active_object
-        bm = bmesh.from_edit_mesh(obj.data)
-        bm.faces.index_update()   # faces made in this Edit Mode session can still read -1
-        selected = [face.index for face in bm.faces if face.select and not face.hide]
-        if self.action != 'REFRESH' and not selected:
-            self.report({'WARNING'}, 'Select faces first')
-            return {'CANCELLED'}
+        selected = []
+        if self.action != 'REFRESH':
+            # Newly made faces can still have index -1. update_path indexes the same order.
+            bm = bmesh.from_edit_mesh(obj.data)
+            selected = [index for index, face in enumerate(bm.faces) if face.select and not face.hide]
+            if not selected:
+                self.report({'WARNING'}, 'Select faces first')
+                return {'CANCELLED'}
         try:
-            painted, border, skipped = update_path(context, obj, add=selected if self.action == 'ADD' else (),
-                                                   remove=selected if self.action == 'REMOVE' else (),
-                                                   refresh=self.action == 'REFRESH')
+            painted, border, skipped = update_path(
+                context, obj, add=selected if self.action == 'ADD' else (),
+                remove=selected if self.action == 'REMOVE' else (), refresh=self.action == 'REFRESH',
+                refresh_selected=selected if self.action == 'REFRESH_SELECTED' else None)
         except (ValueError, RuntimeError) as error:
             self.report({'WARNING'}, str(error))
             return {'CANCELLED'}
@@ -471,7 +529,7 @@ class MESH_OT_sprotile_path_from_selection(bpy.types.Operator):
             self.report({'INFO'}, 'Nothing changed: those faces are already part of the path'
                         if self.action == 'ADD' else 'There is no path on this mesh yet')
         else:
-            _report_result(self, painted, border, 'Updated' if self.action == 'REFRESH' else 'Painted')
+            _report_result(self, painted, border, 'Painted' if self.action == 'ADD' else 'Updated')
         return {'FINISHED'}
 
 
@@ -800,7 +858,7 @@ class MESH_OT_sprotile_path_brush(bpy.types.Operator):
 
 
 def draw_path_brush_controls(layout, context):
-    """The Path brush Quick start: the brush, the selection buttons and Update."""
+    """Quick start controls for painting and updating paths."""
     box = layout.box()
     row = box.row()
     row.scale_y = 1.4
@@ -809,6 +867,8 @@ def draw_path_brush_controls(layout, context):
     row = box.row(align=True)
     row.operator('mesh.sprotile_path_selection', text='Paint Selected').action = 'ADD'
     row.operator('mesh.sprotile_path_selection', text='Clear Selected').action = 'REMOVE'
+    box.operator('mesh.sprotile_path_selection', text='Reapply B to Selected Paths',
+                 icon='RESTRICT_SELECT_OFF').action = 'REFRESH_SELECTED'
     box.operator('mesh.sprotile_path_selection', text='Reapply B to All Paths', icon='FILE_REFRESH').action = 'REFRESH'
     box.prop(context.scene, 'sprotile_brush_radius', text='Brush Size')
 

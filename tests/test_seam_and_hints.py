@@ -219,10 +219,14 @@ def test_update_path_and_remove_blend_with_a_seam():
     bpy.ops.mesh.select_mode(type='FACE')
     pp.select_faces(obj, [0])
     assert bpy.ops.mesh.sprotile_path_selection(action='ADD') == {'FINISHED'}
+    pp.select_faces(obj, [1])
+    assert bpy.ops.mesh.sprotile_path_selection(action='REFRESH_SELECTED') == {'CANCELLED'}
+    pp.select_faces(obj, [0, 1])
+    assert bpy.ops.mesh.sprotile_path_selection(action='REFRESH_SELECTED') == {'FINISHED'}
     assert bpy.ops.mesh.sprotile_path_selection(action='REFRESH') == {'FINISHED'}
     after = seam_state(obj)
-    for index in (2, 6, 10, 14, 9, 13):   # seam faces the path does not reach
-        assert after[index]['patch'] == state[index]['patch'] and after[index]['mark'] == SEAM, (index, after[index])
+    for index in (1, 5, 9, 13, 2, 6, 10, 14):   # including the two faces touching the brush
+        assert after[index] == state[index], (index, after[index], state[index])
     # The path and the seam are two rows.
     visible = [record.name for record, shown in zip(obj.data.sprotile_blend_patches,
                                                     addon.patch_list_visibility(obj.data)) if shown]

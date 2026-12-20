@@ -1013,7 +1013,7 @@ class MESH_OT_sprotile_map_selected(bpy.types.Operator):
 
 
 class MESH_OT_sprotile_map_patch(bpy.types.Operator):
-    """Fit an existing UV layout, or unfold/project selected connected faces (experimental)"""
+    """Fit an existing UV layout, or unfold or project connected faces in the selection"""
     bl_idname = "mesh.sprotile_map_patch"
     bl_label = "Map as Patch"
     bl_options = {'REGISTER', 'UNDO'}

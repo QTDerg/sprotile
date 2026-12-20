@@ -1,4 +1,4 @@
-"""Painted-alpha shaping (experimental, 5.14).
+"""Painted-alpha shaping.
 
 The Tint colour attribute's alpha channel bends a blend's edge by hand: paint alpha below 1 where tile B
 should push further out, and the fade follows the brush. Alpha 1 (the default everywhere) changes nothing,
@@ -504,7 +504,7 @@ def draw_alpha_controls(layout, settings, context, paint_task=False):
         draw_blocker(box, action_blocker(context, 'paint_b'))
     else:
         row = box.row(align=True)
-        row.prop(settings, 'alpha_shaping', text='Painted Alpha (experimental)')
+        row.prop(settings, 'alpha_shaping', text='Painted Alpha')
         if settings.alpha_shaping:
             box.prop(settings, 'alpha_strength', text='Strength')
             box.operator('mesh.sprotile_paint_alpha', text='Paint Blend Edge', icon='BRUSH_DATA')

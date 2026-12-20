@@ -34,7 +34,7 @@ Give all six sides of a cube a brick texture, then put a leaf on just one side. 
 ## Install or update Sprotile
 <!-- Guide | installation, extensions, upgrade, linux, zip, module loaded with no associated file, legacy, enable -->
 
-Use Blender 4.4 or later. The 6.4.2 installer is named **Sprotile-6.4.2.zip**.
+Use Blender 4.4 or later. The installer is **Sprotile-6.5.0.zip**.
 
 1. For a published build, download the named ZIP under **Assets** on the [releases page](https://github.com/QTDerg/sprotile/releases/latest). For a local build, use the ZIP from the project's **dist** folder.
 2. If you used the original single-file add-on, disable and remove that copy in **Edit → Preferences → Add-ons**. Restart Blender. Existing extension users can install over their current version.
@@ -57,6 +57,7 @@ An **atlas** is one image containing a grid of tiles. A **face** is one polygon 
 | Brush in a soft worn spot | [Paint B by hand](#paint-b-by-hand) |
 | Draw a winding trail | [Path Brush](#paint-paths-and-blend-seams) |
 | Make an independent copy of a trail | [Duplicate a path](#duplicate-a-path) |
+| Swap the tile or soften the edges of one trail | [Change one path](#change-one-path) |
 | Make a straight strip with soft edges | [Path](#make-a-straight-path) |
 | Soften the border between tiles already on the mesh | [Blend This Seam](#blend-a-seam) |
 | Add a decal or a stain | [Overlay Browser](#layer-an-overlay) or [Soften B](#make-a-soft-moss-stain) |
@@ -181,7 +182,7 @@ Use **Path brush** for a winding road. Each face you paint becomes B. A row of n
 
 **Check your result.** The centre is brick. The sides fade back into moss. A smaller brush still paints whole faces. For a softer dab, try [Paint B by hand](#paint-b-by-hand).
 
-**Edit a path.** In Edit Mode, use **Paint Selected** or **Clear Selected** to change a section. **Reapply B to All Paths** changes the tile, style and feather across the active mesh's paths. Use it only when you want that wider change.
+**Edit a path.** Use **Paint Selected** to add faces or **Clear Selected** to take faces out. To swap the tile or change the fade along a whole trail, see [Change one path](#change-one-path).
 
 ## Duplicate a path
 <!-- Tutorial | duplicate paths, Shift+D, copy path, independent edits, rename, disconnected, separate blend copies, duplicated path, seam, join, Ctrl+J, blends on this mesh -->
@@ -192,9 +193,25 @@ Start with a [painted path](#paint-paths-and-blend-seams) on a mesh. Finish the 
 2. Press **Shift+D**, move the copy and click to confirm. Sprotile gives each disconnected copy its own row, even when the two sit on top of each other.
 3. Double-click the new row's name to rename it. Click **Select Faces** on each row in turn.
 
-**Check your result.** Each row selects just its own trail and borders. To adjust a fade, select an edge face of the copy and change **Feather** in **Edit Blend**. The original should stay as it was. **Reapply B to All Paths** still changes every path on the mesh.
+**Check your result.** Each row selects just its own trail and borders. To adjust a single fade, select one edge face of the copy and change **Feather** in **Edit Blend**. To change the entire copy, follow [Change one path](#change-one-path).
 
 The same behaviour applies to duplicated seams and ordinary shared Path bands. Paths joined at a vertex form one continuous brush trail. A band deliberately fitted across several pieces using **Existing UVs** keeps those pieces together. If an older file contains disconnected copies with shared IDs, Sprotile checks them when the file opens. Save the file to keep the new entries.
+
+## Change one path
+<!-- Tutorial | reapply B to selected paths, swap texture, replace B, change tile, one trail, individual paths, duplicated path, selected copy, border, edge softness, feather, path brush, repaint, retile, road -->
+
+Use this when you want to change a Path Brush trail without clearing it or repainting its neighbours.
+
+1. In Edit Mode, press **3** on the number row for Face Select. Click one face of the trail. A fading border face works too.
+2. In **Texture Blend**, switch to **New Blend** if you see **Edit Blend**. Under **Quick start**, choose **Path brush**.
+3. Pick a tile from the same atlas and click **Capture B**. Check the B thumbnail. To keep the same tile, capture the one already on the trail.
+4. Choose **Style** and **Feather**. Try **Straight** and **100%** for a wide fade. Click **Reapply B to Selected Paths**.
+
+**Check your result.** In Material Preview, the trail and its fading border use the new settings. The ground tile underneath and disconnected copies stay as they were. Press **Ctrl+Z** to undo.
+
+**Change several trails.** Shift-click one face on each trail before reapplying. Faces that share a corner, including borders, form one trail. To see the full selection first, use **Blends on This Mesh → Select Faces**. Hidden faces keep their old settings. Reveal them with **Alt+H** and select the desired trails again to include them.
+
+**Reapply B to All Paths** updates every Path Brush trail on the active mesh and rebuilds missing borders. For a [straight Path band](#make-a-straight-path) or a [seam](#blend-a-seam), use **Edit Blend** instead.
 
 ## Make a straight path
 <!-- Tutorial | band, narrow strip, path width, centre, center, direction, angle, wear, path edges -->
@@ -293,9 +310,11 @@ Open **Texture Blend → Blends on This Mesh** to see shared blends on the activ
 [Duplicated paths and seams](#duplicate-a-path) get their own rows automatically. For other blend types that show a shared-copy warning, select the copied faces in Edit Mode, press **F3** and run **Separate Blend Copies**. Use **Alt+H** to reveal hidden faces if a row has no visible faces.
 
 ## Why is the old tile still showing?
-<!-- Troubleshooting | wrong texture, old B, stale tile, swap texture, change tile, replace B, repaint, paint blend edge, remove blend, clear, edit blend, reapply -->
+<!-- Troubleshooting | wrong texture, old B, stale tile, swap texture, change tile, change tile B, replace B, repaint, paint blend edge, remove blend, clear, edit blend, reapply -->
 
 Capturing a tile changes the next placement. **Paint Blend Edge** on an existing blend uses that blend's stored B. **Clear** resets the painted amount while keeping the placed tile pair.
+
+**For a Path Brush trail**, select one of its faces, capture B and click **Reapply B to Selected Paths**. [Change one path](#change-one-path) walks through the steps.
 
 ### Replace B on an existing blend
 
@@ -307,7 +326,7 @@ Capturing a tile changes the next placement. **Paint Blend Edge** on an existing
 
 To return to the earlier base tile, select only the affected faces and use **Edit Blend → Remove Blend from Selection**. Then use [Paint B by hand](#paint-b-by-hand) and capture the new tile. If old brush marks are still visible, use **Selected Faces** and **Clear Selected Faces** in Vertex Paint before repainting.
 
-For a whole path, **Reapply B to All Paths** affects every path on the active mesh. For a decal use **Edit Blend → Opacity**.
+For a decal, change **Edit Blend → Opacity**.
 
 ## Fix a grey mesh or misaligned tile
 <!-- Troubleshooting | grey, gray, black, pink, missing texture, nothing happens, wrong size, bleeding, rotated, render UV, lightmap, grid, untextured, disabled, grayed out -->

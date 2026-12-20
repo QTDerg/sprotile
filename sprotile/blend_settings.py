@@ -297,8 +297,8 @@ class SprotileBlendControls(bpy.types.PropertyGroup):
     # Material-owned controls only record it: the face UVs carry the layout, so a Separate Material blend changes
     # it by applying again. Shared patches switch live (SprotileBlendPatch.tiles).
     tiles: EnumProperty(name='Tiles', items=TILE_MODES, default='PATCH')
-    alpha_shaping: BoolProperty(name='Painted Alpha', description='Let the Tint attribute\'s alpha bend the blend edge: paint alpha '
-                                'below 1 where B should push out (experimental; Unreal reads the same alpha)', default=False,
+    alpha_shaping: BoolProperty(name='Painted Alpha', description='Paint Tint alpha below 1 to push tile B past the edge. '
+                                'Unreal reads the same alpha', default=False,
                                 update=update_blend_graph)
     alpha_strength: FloatProperty(name='Strength', description='How far fully erased Tint alpha pushes the edge, in patch widths. '
                                   'This setting applies to all patches using the same shared material',

@@ -18,7 +18,7 @@ GROUPS = {
     'Start here': ['put-brick-and-a-leaf-on-a-cube', 'install-or-update-sprotile', 'choose-a-tool-for-the-job'],
     'Tiles and mapping': ['map-or-paint-a-tile', 'picker-and-viewport-shortcuts', 'fit-one-tile-across-a-patch'],
     'Blending and paint': ['blend-two-tiles', 'paint-b-by-hand', 'paint-paths-and-blend-seams', 'duplicate-a-path',
-                           'make-a-straight-path', 'blend-a-seam', 'grow-grass-or-snow-along-a-wall'],
+                           'change-one-path', 'make-a-straight-path', 'blend-a-seam', 'grow-grass-or-snow-along-a-wall'],
     'Overlays': ['layer-an-overlay', 'make-a-soft-moss-stain'],
     'Library and export': ['reuse-a-blend-with-presets', 'find-and-edit-a-placed-blend', 'export-blends-to-unreal'],
     'Troubleshooting': ['why-is-the-old-tile-still-showing', 'fix-a-grey-mesh-or-misaligned-tile',

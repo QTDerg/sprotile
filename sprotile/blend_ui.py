@@ -88,10 +88,8 @@ BLEND_TASKS = [
     ('EDGE', 'Grass or snow edge', 'Tufts or drifts of A reach into B'),
     ('OVERLAY', 'Overlay cell', 'Lay a cut-out B over A on every face'),
     ('PATH', 'Path', 'A band of B down the middle with A on both sides'),
-    ('PAINTED', 'Paint B by hand', 'Brush tile B onto faces in Vertex Paint; the faces keep their own tiles until '
-                                   'you paint (experimental)'),
-    ('PATH_BRUSH', 'Path brush', 'Drag over faces to make them tile B; the faces around them blend into it, like '
-                                 'Spyro\'s path tiles (experimental)'),
+    ('PAINTED', 'Paint B by hand', 'Brush tile B over the existing tiles using Vertex Paint'),
+    ('PATH_BRUSH', 'Path brush', 'Paint whole faces with tile B and fade the surrounding ground into the trail'),
     ('SEAM', 'Blend a seam', 'Lay your tiles down first, then select the edges where two tiles meet: the faces on '
                              'both sides fade into each other')]
 # The controls each task needs; everything else goes under Advanced. Custom shows all of them.
@@ -118,7 +116,7 @@ def update_blend_task(scene, _context=None):
     """Choosing a Quick start task sets the New Blend settings it stands for; Custom changes nothing."""
     controls = scene.sprotile_blend_defaults
     task = scene.sprotile_blend_task
-    if task in {'FADE', 'EDGE', 'OVERLAY', 'PATH'}:
+    if task in {'FADE', 'EDGE', 'OVERLAY', 'PATH', 'PATH_BRUSH'}:
         controls.alpha_shaping = False
     if task == 'FADE':
         controls.edge_style, controls.tiles, controls.path = 'PLAIN', 'PATCH', False
@@ -150,7 +148,7 @@ _TASK_HINTS = {
     'OVERLAY': 'Capture the base tile as A. Choose an overlay with Use as B or Open PNG as B, select faces and click Apply Blend.',
     'PATH': 'Select the row of faces the path runs along; Capture A and B, Apply Blend',
     'PAINTED': 'Capture B and select the faces to paint. New paint areas keep their current tiles underneath.',
-    'PATH_BRUSH': 'Capture B for the path, then drag with Path Brush. The ground supplies tile A.',
+    'PATH_BRUSH': 'Capture B and drag with Path Brush. To change a trail, select one of its faces and reapply B.',
     'SEAM': 'Select the shared edge or two neighbouring faces with different tiles from the same atlas. '
             'Choose a side and click Blend This Seam.'}
 
@@ -176,10 +174,13 @@ def draw_blend_fields(box, controls, editing, path, allow, task, show, first, se
     overlay = controls.edge_style == 'OVERLAY'
     if show('style'):
         if not editing:
-            if allow.overlays or overlay:
+            if task != 'PATH_BRUSH' and (allow.overlays or overlay):
                 box.prop(controls, 'edge_style', text='Style')
             else:
-                row = box.row(align=True)
+                # Path Brush only supports fades. Keep all three choices legible in a narrow sidebar.
+                row = box.column(align=True) if task == 'PATH_BRUSH' else box.row(align=True)
+                if task == 'PATH_BRUSH':
+                    row.label(text='Style')
                 for item in EDGE_STYLES:
                     if item[0] != 'OVERLAY':
                         row.prop_enum(controls, 'edge_style', item[0])
@@ -220,7 +221,7 @@ def draw_blend_fields(box, controls, editing, path, allow, task, show, first, se
                 box.prop(controls, 'angle')
         if path and show('path_width'):
             box.label(text=path_run_text(controls), icon='INFO')
-    if not editing and show('alpha') and (task == 'PAINTED' or
+    if not editing and task != 'PATH_BRUSH' and show('alpha') and (task == 'PAINTED' or
             (not overlay and bpy.context.scene.sprotile_blend_material_mode == 'SHARED')):
         draw_alpha_controls(box, controls, bpy.context, paint_task=task == 'PAINTED')
     if not editing and task == 'PATH_BRUSH' and show('path_brush'):

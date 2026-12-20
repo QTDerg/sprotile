@@ -619,6 +619,114 @@ def setup_named_path():
     return obj, atlas, lead
 
 
+def test_reapply_one_duplicate_from_a_border_and_undo():
+    obj, atlas, lead = setup_named_path()
+    mesh = obj.data
+    assert bpy.ops.mesh.duplicate() == {'FINISHED'}
+    bpy.context.view_layer.update()
+    rows = visible_path_rows(mesh)
+    other, = set(rows) - {lead}
+    mesh.sprotile_blend_patches[rows[other][0]].name = 'Bridge'
+    rows = visible_path_rows(mesh)
+    bm, _, _, _, _, paint = path_state(obj)
+    # The two trails have coincident vertices, but no shared geometry.
+    copy = {f.index for f in bm.faces if f.select}
+    edge = next(i for i in copy if bm.faces[i][paint] == addon.BORDER)
+    assert len(copy) == 12
+    select_faces(obj, [edge])
+    capture(atlas, 0, 2)
+    scene = bpy.context.scene
+    scene.sprotile_blend_defaults.width = .25
+    scene.sprotile_blend_defaults.edge_style = 'GRASS'
+
+    def snapshot():
+        active = bpy.context.active_object
+        bm, _, flags, _, _, _ = path_state(active)
+        widths = bm.faces.layers.float[addon.SHARED_PATCH_FLOATS['width']]
+        return {f.index: (path_face_state(active, f.index), f[flags], f[widths]) for f in bm.faces}
+
+    before = snapshot()
+    old_a = render_uvs(obj)
+    count = len(mesh.sprotile_blend_patches)
+    bpy.ops.ed.undo_push(message='Before changing the copy')
+    assert bpy.ops.mesh.sprotile_path_selection(*UNDO, action='REFRESH_SELECTED') == {'FINISHED'}
+    after = snapshot()
+    assert {i for i in before if before[i] != after[i]} == copy
+    assert all(.5 <= u <= .75 for i in copy for u, _ in after[i][0][3])
+    assert all(after[i][1] & 16 for i in copy)
+    assert any(abs(after[i][2] - .25) < 1e-5 for i in copy if after[i][0][1] == addon.BORDER)
+    assert render_uvs(obj) == old_a and scene.sprotile_blend_b.col == 2
+    assert [f.index for f in path_state(obj)[0].faces if f.select] == [edge]
+    assert visible_path_rows(mesh) == rows and len(mesh.sprotile_blend_patches) == count
+    assert bpy.ops.ed.undo() == {'FINISHED'}
+    assert snapshot() == before
+    assert bpy.ops.ed.redo() == {'FINISHED'}
+    assert snapshot() == after
+    assert visible_path_rows(bpy.context.active_object.data) == rows
+
+
+def test_reapply_selected_paths_refuses_invalid_targets_and_preserves_holes():
+    obj, atlas = setup(wall=False)
+    op = bpy.ops.mesh.sprotile_path_selection
+    select_faces(obj, [5])
+    assert op(action='REFRESH_SELECTED') == {'CANCELLED'}
+    assert path_state(obj)[-1] is None
+    assert op(action='ADD') == {'FINISHED'}
+    select_faces(obj, [4])
+    assert bpy.ops.mesh.sprotile_remove_blend() == {'FINISHED'}
+    before = [path_face_state(obj, i) for i in range(N * N)]
+    for indices in ([], [4], [15]):
+        select_faces(obj, indices)
+        assert op(action='REFRESH_SELECTED') == {'CANCELLED'}
+    select_faces(obj, [5])
+    capture(image(), 0, 2)
+    assert op(action='REFRESH_SELECTED') == {'CANCELLED'}
+    bpy.context.scene.sprotile_blend_b.image = None
+    assert op(action='REFRESH_SELECTED') == {'CANCELLED'}
+    assert [path_face_state(obj, i) for i in range(N * N)] == before
+    capture(atlas, 0, 2)
+    bm = select_faces(obj, [5, 15])
+    bm.faces[6].hide_set(True)
+    bmesh.update_edit_mesh(obj.data)
+    assert op(action='REFRESH_SELECTED') == {'FINISHED'}
+    assert path_face_state(obj, 5) != before[5]
+    for i in (4, 6, 15):  # removed border, hidden border, unrelated selected ground
+        assert path_face_state(obj, i) == before[i]
+
+
+def test_reapply_multiple_paths_and_preserve_named_strokes():
+    obj, atlas = setup(wall=False)
+    mesh = obj.data
+    op = bpy.ops.mesh.sprotile_path_selection
+    select_faces(obj, [5])
+    assert op(action='ADD') == {'FINISHED'}
+    rows = visible_path_rows(mesh)
+    mesh.sprotile_blend_patches[next(iter(rows.values()))[0]].name = 'Park walk'
+    select_faces(obj, [6])
+    assert op(action='ADD') == {'FINISHED'}
+    assert bpy.ops.mesh.select_all(action='SELECT') == {'FINISHED'}
+    for _ in range(2):
+        assert bpy.ops.mesh.duplicate() == {'FINISHED'}
+        bpy.context.view_layer.update()
+    rows = visible_path_rows(mesh)
+    assert len(rows) == 3
+    bm, _, _, _, _, paint = path_state(obj)
+    starts = [f.index for f in bm.faces if f[paint] == addon.PAINTED and f.index % 16 == 5]
+    assert len(starts) == 3
+    select_faces(obj, starts[:2])
+    before = [path_face_state(obj, i) for i in range(3 * N * N)]
+    capture(atlas, 0, 2)
+    for _ in range(2):
+        assert op(action='REFRESH_SELECTED') == {'FINISHED'}
+        assert visible_path_rows(mesh) == rows
+        after = [path_face_state(obj, i) for i in range(len(before))]
+        assert sum(a != b for a, b in zip(before, after)) == 24
+        assert after[32:] == before[32:]
+    assert op(action='REFRESH') == {'FINISHED'}
+    assert visible_path_rows(mesh) == rows
+    assert sum(path_face_state(obj, i) != state for i, state in enumerate(before)) == 36
+
+
 def test_duplicate_path_entries_and_independent_edits():
     """Shift+D copies all the path's individual patch IDs, including its border faces."""
     obj, atlas, lead = setup_named_path()
@@ -736,6 +844,9 @@ for test in (test_paint_b_one_click, test_paint_b_leaves_existing_blends_and_add
              test_clear_reassigns_an_orphan_border_to_a_neighbouring_path,
              test_clear_rolls_back_if_a_later_path_tile_cannot_be_rebuilt,
              test_path_refresh_preserves_replacement_blend, test_plain_mapping_releases_path_ownership,
+             test_reapply_one_duplicate_from_a_border_and_undo,
+             test_reapply_selected_paths_refuses_invalid_targets_and_preserves_holes,
+             test_reapply_multiple_paths_and_preserve_named_strokes,
              test_duplicate_path_undo_redo, test_duplicate_after_removing_renamed_copy,
              test_duplicate_path_entries_and_independent_edits):
     try:

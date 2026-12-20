@@ -32,11 +32,11 @@ Use the same command with any of the following scripts. Each suite creates its o
 | `test_quick_start_ui.py` | Offline help entry point and file, Quick start transitions, preferences, Paint B and Path |
 | `test_blend_list.py` | Hidden and stale row selection, joins with overlapping IDs, visible copies, counts and filters |
 | `test_speed_and_tools.py` | Picker capture after panning, brush controls, UV selection and Undo |
-| `test_paint_and_path.py` | Independent duplicate path entries, selection, renaming, Undo/Redo, save/reopen, stroke borders and rollback |
+| `test_paint_and_path.py` | Reapply B to one or more paths, preserve disconnected copies, custom names, hidden faces and removed borders, reject wrong atlases, Undo/Redo, save/reopen and rollback |
 | `test_path.py` | Path band copies, cut bands, intentional multi-part UV layouts, shader settings and export |
 | `test_painted_alpha.py` | Paint B preflight and rollback, masked clear, Tint RGB, brush strength and Vertex Paint controls |
 | `test_adversarial_brush.py` | Occlusion, repainting reassigned faces, preservation of artist attributes, stroke cancellation |
-| `test_seam_and_hints.py` | Seam copies, preservation of neighbouring blends and panel guidance |
+| `test_seam_and_hints.py` | Seam copies, painting and refreshing a trail beside a seam, preservation of neighbouring blends and panel guidance |
 | `test_shared_blend.py` | Shared materials, stored face data, rollback and Undo |
 | `test_compact_storage.py` | UV storage, opening older blends and FBX export |
 | `test_overlay_browser.py` | Atlas scans, filters, file replacements, relative paths after Save As, stale alpha and colour settings, tile bounds, pixel colours and thumbnails |

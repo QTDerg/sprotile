@@ -69,10 +69,14 @@ def test_paint_tasks_have_their_own_button():
     ops=[name for name,_k in draw().ops]
     assert 'mesh.sprotile_paint_alpha' in ops and 'mesh.sprotile_apply_blend' not in ops
     c.edge_style='OVERLAY';scene.sprotile_blend_task='PATH_BRUSH'
-    assert c.edge_style=='PLAIN' and c.tiles=='FACE'
+    assert c.edge_style=='PLAIN' and c.tiles=='FACE' and not c.alpha_shaping
     layout=draw();ops=[name for name,_k in layout.ops];fields=[name for _o,name in layout.props]
     assert 'mesh.sprotile_path_brush' in ops and 'mesh.sprotile_path_selection' in ops
-    assert 'mesh.sprotile_apply_blend' not in ops and 'feather_percent' in fields and 'edge_style' in fields
+    assert [kw['text'] for name, kw in layout.ops if name == 'mesh.sprotile_path_selection'] == [
+        'Paint Selected', 'Clear Selected', 'Reapply B to Selected Paths', 'Reapply B to All Paths']
+    assert 'mesh.sprotile_apply_blend' not in ops and 'feather_percent' in fields
+    assert 'edge_style' not in fields and 'alpha_shaping' not in fields
+    assert [value for key, value in layout.enums if key == 'edge_style'] == ['PLAIN', 'GRASS', 'SNOW']
     scene.sprotile_blend_task='CUSTOM'
     assert 'mesh.sprotile_apply_blend' in [name for name,_k in draw().ops]
 

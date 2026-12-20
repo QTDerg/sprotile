@@ -147,11 +147,22 @@ const aliases = {gray:'grey',greyed:'grey',grayed:'grey',color:'colour',colors:'
   eyedropper:'pipette',hotkey:'shortcut',hotkeys:'shortcuts',transparent:'transparency',
   decals:'decal',tiles:'tile',tutorials:'tutorial',guides:'guide',brushes:'brush',paths:'path',
   seams:'seam',vertices:'vertex',painting:'paint',painted:'paint',blends:'blend',overlays:'overlay',
-  presets:'preset',mapping:'map',rotate:'turn',rotation:'turn',flip:'mirror',ctrl:'control'};
+  presets:'preset',mapping:'map',rotate:'turn',rotation:'turn',flip:'mirror',
+  copies:'copy',trails:'trail',borders:'border',textures:'texture',soften:'soft',softer:'soft',softness:'soft'};
 function terms(text) {
   const words = text.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g,'')
+    .replace(/\bv(?=\d+\.\d+)/g,'')
+    .replace(/\bcontrol\b/g,'ctrl')
+    .replace(/\b(?:ctrl|shift|alt)(?:[\s+]+(?:ctrl|shift|alt))*[\s+]+[a-z0-9]\b/g,
+      chord => chord.replace(/[\s+]+/g,'+'))
     .match(/\d+\.\d+(?:\.\d+)?|[a-z0-9]+(?:\+[a-z0-9]+)*|[\[\]]/g) || [];
   return words.map(w => Object.hasOwn(aliases,w) ? aliases[w] : w);
+}
+function searchTerms(text) {
+  const tokens = terms(text);
+  const meaningful = tokens.filter((w,i) => !(w==='a' && i < tokens.length-1 && tokens[i-1]!=='capture')
+    && !['how','to','the','do','i','an','with','is','for','my','on','in','can','why','does','it'].includes(w));
+  return [...new Set(meaningful.length ? meaningful : tokens)];
 }
 const entries = [...document.querySelectorAll('article')].map((node,i) => {
   const title = node.querySelector('h1').textContent, kind = node.dataset.kind;
@@ -159,9 +170,12 @@ const entries = [...document.querySelectorAll('article')].map((node,i) => {
     n.tagName === 'TR' ? [[...n.cells].map(c => c.textContent).join(' — ')]
                        : n.textContent.split(/\n\n+/).map(line => line.replace(/\n/g,' ')));
   const tags = node.dataset.keywords;
-  return {node,title,kind,lines,tags,link:navLinks[i],heading:terms(title+' '+navLinks[i].textContent),
+  const snippets = lines.filter(line => line.trim()).map(line => ({line,tokens:terms(line)}));
+  const body = new Set(snippets.flatMap(s => s.tokens));
+  return {node,title,kind,snippets,link:navLinks[i],heading:terms(title+' '+navLinks[i].textContent),
     concise:terms(navLinks[i].textContent),
-    keywords:terms(kind+' '+tags),body:new Set(terms(lines.join(' ')))};
+    keywords:terms(kind+' '+tags),phrases:tags.split(',').map(tag => searchTerms(tag).join(' ')),
+    body,vocabulary:[...body]};
 });
 const pageTitle = document.title;
 const groups = {All:'All',Tutorial:'Tutorials',Guide:'Guides',Troubleshooting:'Troubleshooting',Release:'Releases'};
@@ -186,18 +200,19 @@ function rank(entry, words) {
     else if (entry.heading.some(prefix)) score += 9;
     else if (entry.keywords.some(prefix)) score += 6;
     else if (entry.body.has(w)) score += 4;
-    else if ([...entry.body].some(prefix)) score += 1;
+    else if (entry.vocabulary.some(prefix)) score += 1;
     else return -1;
   }
   const titleMatch = words.length && words.every(w => entry.concise.includes(w));
-  const version = entry.kind === 'Release' && words.includes(entry.title.split(' ')[1]);
-  return score + (entry.kind === 'Release' ? 0 : 8) + (titleMatch ? 12 : 0) + (version ? 25 : 0);
+  const phraseMatch = words.length > 1 && entry.phrases.includes(words.join(' '));
+  const version = entry.kind === 'Release' && words.some(w => /^\d+\.\d+/.test(w) &&
+    (entry.title === 'Sprotile '+w || entry.title.startsWith('Sprotile '+w+'.')));
+  return score + (entry.kind === 'Release' ? 0 : 8) + (titleMatch ? 12 : 0)
+    + (phraseMatch ? 14 : 0) + (version ? 25 : 0);
 }
 function excerpt(entry, words) {
   let best = '', highest = -1;
-  for (const line of entry.lines) {
-    if (!line.trim()) continue;
-    const tokens = terms(line);
+  for (const {line,tokens} of entry.snippets) {
     const score = words.filter(w => tokens.some(t => t === w || (w.length > 1 && t.startsWith(w)))).length;
     if (score > highest) {highest = score; best = line}
   }
@@ -213,10 +228,7 @@ function highlight(node, text, words) {
   }
 }
 function search() {
-  const raw = query.value.trim(), tokens = terms(raw);
-  const meaningful = tokens.filter((w,i) => !(w==='a' && i < tokens.length-1 && tokens[i-1]!=='capture')
-    && !['how','to','the','do','i','an','with','is','for','my','on','in','can','why','does','it'].includes(w));
-  const words = [...new Set(meaningful.length ? meaningful : tokens)];
+  const raw = query.value.trim(), words = searchTerms(raw);
   let rows = entries.map(entry => ({entry,score:rank(entry,words)}))
     .filter(r => r.score >= 0 && (!raw || words.length)).sort((a,b) => b.score - a.score);
   for (const {key,button} of buttons) {

@@ -13,7 +13,7 @@ constants while their modules load.
 
 bl_info = {
     "name": "Sprotile",
-    "version": (6, 4, 2),
+    "version": (6, 5, 0),
     "author": "QTDerg, CrystalFissure",
     "blender": (4, 4, 0),
     "location": "View3D > Sidebar > Sprotile | View3D > Toolbar (Edit Mode)",
@@ -346,7 +346,7 @@ def _register_properties():
         name="Click and 4 Key Map",
         description="How a picker click and the 4 key map the selected faces; the brush always paints per face",
         items=[('PER_FACE', "Per Face", "Repeat the tile separately on every selected face (original behavior)"),
-               ('PATCH', "Patch", "Experimental: unfold or project one tile across each connected selected area")],
+               ('PATCH', "Patch", "Unfold or project one tile across each connected selected area")],
         default='PER_FACE',
     )
     bpy.types.Scene.sprotile_patch_projection = EnumProperty(

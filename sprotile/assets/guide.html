@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Sprotile 6.4.2 · Field guide</title>
+<title>Sprotile 6.5.0 · Field guide</title>
 <style>
 :root{--ink:#1a302d;--pine:#133d36;--green:#12634c;--soft:#e1efe2;--muted:#516963;--paper:#f5f6f0;--line:#d6ded4;--top:78px}
 *{box-sizing:border-box}
@@ -113,7 +113,7 @@ ol li{padding-left:35px}
 <header><div class="bar">
 <a class="brand" href="#put-brick-and-a-leaf-on-a-cube">
 <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><path fill="#a6d88d" d="M1 4h15v15H1zM1 22h15v15H1zM19 22h15v15H19z"/><path fill="#ffc467" d="M22 1h15v15H22z"/><path fill="#579a72" d="M1 15h15v4H1zM1 33h15v4H1zM19 33h15v4H19z"/><path fill="#d79146" d="M22 12h15v4H22z"/></svg>
-<span><strong>Sprotile</strong><small>Field guide · 6.4.2</small></span></a>
+<span><strong>Sprotile</strong><small>Field guide · 6.5.0</small></span></a>
 <button type="button" id="menu" aria-expanded="false" aria-controls="topics">Topics ☰</button>
 <form role="search" autocomplete="off">
 <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
@@ -135,6 +135,7 @@ ol li{padding-left:35px}
 <a href="#paint-b-by-hand">Paint B by hand</a>
 <a href="#paint-paths-and-blend-seams">Draw a path on a floor</a>
 <a href="#duplicate-a-path">Duplicate a path</a>
+<a href="#change-one-path">Change one path</a>
 <a href="#make-a-straight-path">Make a straight path</a>
 <a href="#blend-a-seam">Blend a seam</a>
 <a href="#grow-grass-or-snow-along-a-wall">Grass and snow edges</a>
@@ -150,6 +151,7 @@ ol li{padding-left:35px}
 <a href="#fix-a-grey-mesh-or-misaligned-tile">Grey mesh or wrong tile</a>
 <a href="#fix-an-empty-overlay-scan">Empty overlay scan</a>
 <h2>Release notes</h2>
+<a href="#release-6-5-0">Sprotile 6.5.0</a>
 <a href="#release-6-4-2">Sprotile 6.4.2</a>
 <a href="#release-6-4-1">Sprotile 6.4.1</a>
 <a href="#release-6-4-0">Sprotile 6.4.0</a>
@@ -194,7 +196,7 @@ ol li{padding-left:35px}
 <p class="check"><strong>Check your result.</strong> One face shows the leaf. Turn the cube to check that the other faces still show brick. If the leaf covers every face, undo once, select a single face and apply again.</p>
 </article>
 <article id="install-or-update-sprotile" data-kind="Guide" data-keywords="installation, extensions, upgrade, linux, zip, module loaded with no associated file, legacy, enable"><div class="eyebrow">Start here <span>/</span> Guide</div><h1>Install or update Sprotile</h1>
-<p>Use Blender 4.4 or later. The 6.4.2 installer is named <strong>Sprotile-6.4.2.zip</strong>.</p>
+<p>Use Blender 4.4 or later. The installer is <strong>Sprotile-6.5.0.zip</strong>.</p>
 <ol>
 <li>For a published build, download the named ZIP under <strong>Assets</strong> on the <a href="https://github.com/QTDerg/sprotile/releases/latest">releases page</a>. For a local build, use the ZIP from the project&#x27;s <strong>dist</strong> folder.</li>
 <li>If you used the original single-file add-on, disable and remove that copy in <strong>Edit → Preferences → Add-ons</strong>. Restart Blender. Existing extension users can install over their current version.</li>
@@ -213,6 +215,7 @@ ol li{padding-left:35px}
 <tr><td>Brush in a soft worn spot</td><td><a href="#paint-b-by-hand">Paint B by hand</a></td></tr>
 <tr><td>Draw a winding trail</td><td><a href="#paint-paths-and-blend-seams">Path Brush</a></td></tr>
 <tr><td>Make an independent copy of a trail</td><td><a href="#duplicate-a-path">Duplicate a path</a></td></tr>
+<tr><td>Swap the tile or soften the edges of one trail</td><td><a href="#change-one-path">Change one path</a></td></tr>
 <tr><td>Make a straight strip with soft edges</td><td><a href="#make-a-straight-path">Path</a></td></tr>
 <tr><td>Soften the border between tiles already on the mesh</td><td><a href="#blend-a-seam">Blend This Seam</a></td></tr>
 <tr><td>Add a decal or a stain</td><td><a href="#layer-an-overlay">Overlay Browser</a> or <a href="#make-a-soft-moss-stain">Soften B</a></td></tr>
@@ -313,7 +316,7 @@ ol li{padding-left:35px}
 <li>Inspect the transition in <strong>Material Preview</strong>. <strong>Ctrl+Z</strong> undoes one stroke.</li>
 </ol>
 <p class="check"><strong>Check your result.</strong> The centre is brick. The sides fade back into moss. A smaller brush still paints whole faces. For a softer dab, try <a href="#paint-b-by-hand">Paint B by hand</a>.</p>
-<p><strong>Edit a path.</strong> In Edit Mode, use <strong>Paint Selected</strong> or <strong>Clear Selected</strong> to change a section. <strong>Reapply B to All Paths</strong> changes the tile, style and feather across the active mesh&#x27;s paths. Use it only when you want that wider change.</p>
+<p><strong>Edit a path.</strong> Use <strong>Paint Selected</strong> to add faces or <strong>Clear Selected</strong> to take faces out. To swap the tile or change the fade along a whole trail, see <a href="#change-one-path">Change one path</a>.</p>
 </article>
 <article id="duplicate-a-path" data-kind="Tutorial" data-keywords="duplicate paths, Shift+D, copy path, independent edits, rename, disconnected, separate blend copies, duplicated path, seam, join, Ctrl+J, blends on this mesh"><div class="eyebrow">Blending and paint <span>/</span> Tutorial</div><h1>Duplicate a path</h1>
 <p>Start with a <a href="#paint-paths-and-blend-seams">painted path</a> on a mesh. Finish the brush with <strong>Enter</strong>.</p>
@@ -322,8 +325,20 @@ ol li{padding-left:35px}
 <li>Press <strong>Shift+D</strong>, move the copy and click to confirm. Sprotile gives each disconnected copy its own row, even when the two sit on top of each other.</li>
 <li>Double-click the new row&#x27;s name to rename it. Click <strong>Select Faces</strong> on each row in turn.</li>
 </ol>
-<p class="check"><strong>Check your result.</strong> Each row selects just its own trail and borders. To adjust a fade, select an edge face of the copy and change <strong>Feather</strong> in <strong>Edit Blend</strong>. The original should stay as it was. <strong>Reapply B to All Paths</strong> still changes every path on the mesh.</p>
+<p class="check"><strong>Check your result.</strong> Each row selects just its own trail and borders. To adjust a single fade, select one edge face of the copy and change <strong>Feather</strong> in <strong>Edit Blend</strong>. To change the entire copy, follow <a href="#change-one-path">Change one path</a>.</p>
 <p>The same behaviour applies to duplicated seams and ordinary shared Path bands. Paths joined at a vertex form one continuous brush trail. A band deliberately fitted across several pieces using <strong>Existing UVs</strong> keeps those pieces together. If an older file contains disconnected copies with shared IDs, Sprotile checks them when the file opens. Save the file to keep the new entries.</p>
+</article>
+<article id="change-one-path" data-kind="Tutorial" data-keywords="reapply B to selected paths, swap texture, replace B, change tile, one trail, individual paths, duplicated path, selected copy, border, edge softness, feather, path brush, repaint, retile, road"><div class="eyebrow">Blending and paint <span>/</span> Tutorial</div><h1>Change one path</h1>
+<p>Use this when you want to change a Path Brush trail without clearing it or repainting its neighbours.</p>
+<ol>
+<li>In Edit Mode, press <strong>3</strong> on the number row for Face Select. Click one face of the trail. A fading border face works too.</li>
+<li>In <strong>Texture Blend</strong>, switch to <strong>New Blend</strong> if you see <strong>Edit Blend</strong>. Under <strong>Quick start</strong>, choose <strong>Path brush</strong>.</li>
+<li>Pick a tile from the same atlas and click <strong>Capture B</strong>. Check the B thumbnail. To keep the same tile, capture the one already on the trail.</li>
+<li>Choose <strong>Style</strong> and <strong>Feather</strong>. Try <strong>Straight</strong> and <strong>100%</strong> for a wide fade. Click <strong>Reapply B to Selected Paths</strong>.</li>
+</ol>
+<p class="check"><strong>Check your result.</strong> In Material Preview, the trail and its fading border use the new settings. The ground tile underneath and disconnected copies stay as they were. Press <strong>Ctrl+Z</strong> to undo.</p>
+<p><strong>Change several trails.</strong> Shift-click one face on each trail before reapplying. Faces that share a corner, including borders, form one trail. To see the full selection first, use <strong>Blends on This Mesh → Select Faces</strong>. Hidden faces keep their old settings. Reveal them with <strong>Alt+H</strong> and select the desired trails again to include them.</p>
+<p><strong>Reapply B to All Paths</strong> updates every Path Brush trail on the active mesh and rebuilds missing borders. For a <a href="#make-a-straight-path">straight Path band</a> or a <a href="#blend-a-seam">seam</a>, use <strong>Edit Blend</strong> instead.</p>
 </article>
 <article id="make-a-straight-path" data-kind="Tutorial" data-keywords="band, narrow strip, path width, centre, center, direction, angle, wear, path edges"><div class="eyebrow">Blending and paint <span>/</span> Tutorial</div><h1>Make a straight path</h1>
 <p>Create a strip of B with A on either side. Start with a flat, rectangular selection on a tiled floor.</p>
@@ -417,8 +432,9 @@ ol li{padding-left:35px}
 </tbody></table>
 <p class="check"><strong>Check your result.</strong> Compare one plain face, one transition and one painted area against Blender&#x27;s Material Preview. If the paint disappears, check Tint and Alpha Strength first. If a decal is wrong, check its overlay number and PNG transparency.</p>
 </article>
-<article id="why-is-the-old-tile-still-showing" data-kind="Troubleshooting" data-keywords="wrong texture, old B, stale tile, swap texture, change tile, replace B, repaint, paint blend edge, remove blend, clear, edit blend, reapply"><div class="eyebrow">Troubleshooting <span>/</span> Troubleshooting</div><h1>Why is the old tile still showing?</h1>
+<article id="why-is-the-old-tile-still-showing" data-kind="Troubleshooting" data-keywords="wrong texture, old B, stale tile, swap texture, change tile, change tile B, replace B, repaint, paint blend edge, remove blend, clear, edit blend, reapply"><div class="eyebrow">Troubleshooting <span>/</span> Troubleshooting</div><h1>Why is the old tile still showing?</h1>
 <p>Capturing a tile changes the next placement. <strong>Paint Blend Edge</strong> on an existing blend uses that blend&#x27;s stored B. <strong>Clear</strong> resets the painted amount while keeping the placed tile pair.</p>
+<p><strong>For a Path Brush trail</strong>, select one of its faces, capture B and click <strong>Reapply B to Selected Paths</strong>. <a href="#change-one-path">Change one path</a> walks through the steps.</p>
 <h2>Replace B on an existing blend</h2>
 <ol>
 <li>Select the blended faces and open <strong>Edit Blend</strong>. Click <strong>Copy Blend</strong> to bring the placed A, B and settings into <strong>New Blend</strong>.</li>
@@ -427,7 +443,7 @@ ol li{padding-left:35px}
 </ol>
 <h2>Start a new paint area</h2>
 <p>To return to the earlier base tile, select only the affected faces and use <strong>Edit Blend → Remove Blend from Selection</strong>. Then use <a href="#paint-b-by-hand">Paint B by hand</a> and capture the new tile. If old brush marks are still visible, use <strong>Selected Faces</strong> and <strong>Clear Selected Faces</strong> in Vertex Paint before repainting.</p>
-<p>For a whole path, <strong>Reapply B to All Paths</strong> affects every path on the active mesh. For a decal use <strong>Edit Blend → Opacity</strong>.</p>
+<p>For a decal, change <strong>Edit Blend → Opacity</strong>.</p>
 </article>
 <article id="fix-a-grey-mesh-or-misaligned-tile" data-kind="Troubleshooting" data-keywords="grey, gray, black, pink, missing texture, nothing happens, wrong size, bleeding, rotated, render UV, lightmap, grid, untextured, disabled, grayed out"><div class="eyebrow">Troubleshooting <span>/</span> Troubleshooting</div><h1>Fix a grey mesh or misaligned tile</h1>
 <table><thead><tr><th scope="col">What you see</th><th scope="col">What to try</th></tr></thead><tbody>
@@ -450,6 +466,30 @@ ol li{padding-left:35px}
 <li><strong>Old preview.</strong> Click <strong>Rescan Overlay Cells</strong> after painting, reloading or replacing an image, changing Alpha Mode or Color Space, or opening scans saved in 6.3.1 or earlier. A rescan refreshes the thumbnails and keeps a cell selected when it still matches.</li>
 <li><strong>Large sheet.</strong> Use <strong>Scan with Less Memory</strong> when available. It needs OpenImageIO, one 8-bit RGBA image of at least 4,194,304 pixels, sRGB or Non-Color and <strong>View as Render</strong> off. Allow about 64 MiB of temporary disk space for a 4096 × 4096 sheet. The temporary TIFF includes unsaved paint edits.</li>
 </ul>
+</article>
+<article id="release-6-5-0" data-kind="Release" data-keywords="update release notes changelog changes 6.5.0"><div class="eyebrow">Release notes <span>/</span> Release</div><h1>Sprotile 6.5.0</h1>
+<pre>CHANGE ONE PATH
+Select a centre or border face of a Path Brush trail. In Texture Blend,
+choose New Blend and then Quick start → Path brush. Capture B, choose
+Style and Feather and click Reapply B to Selected Paths. This updates
+the connected trail while leaving disconnected copies and hidden faces
+alone. Shift-select several trails to update them together.
+
+Reapply B to All Paths still updates every trail on the active mesh.
+Use Edit Blend for a single border face, a straight Path band or a seam.
+
+BRUSH FIXES
+Painting beside an existing seam now preserves the seam and its fade.
+Refreshing a trail preserves separate stroke records and custom names.
+Path Brush shows Straight, Grass Edge and Snow Drift. Use the Overlay
+cell task for transparent decals and Paint B by hand for vertex paint.
+
+OFFLINE HELP
+Press F3 and choose Search Sprotile Help. Try “change one path”,
+“Shift D” or “v6.5”. The illustrated guide works without a connection.
+
+INSTALL
+Drag Sprotile-6.5.0.zip into Blender to update the extension.</pre>
 </article>
 <article id="release-6-4-2" data-kind="Release" data-keywords="update release notes changelog changes 6.4.2"><div class="eyebrow">Release notes <span>/</span> Release</div><h1>Sprotile 6.4.2</h1>
 <pre>JOINING PATHS
@@ -741,11 +781,22 @@ const aliases = {gray:'grey',greyed:'grey',grayed:'grey',color:'colour',colors:'
   eyedropper:'pipette',hotkey:'shortcut',hotkeys:'shortcuts',transparent:'transparency',
   decals:'decal',tiles:'tile',tutorials:'tutorial',guides:'guide',brushes:'brush',paths:'path',
   seams:'seam',vertices:'vertex',painting:'paint',painted:'paint',blends:'blend',overlays:'overlay',
-  presets:'preset',mapping:'map',rotate:'turn',rotation:'turn',flip:'mirror',ctrl:'control'};
+  presets:'preset',mapping:'map',rotate:'turn',rotation:'turn',flip:'mirror',
+  copies:'copy',trails:'trail',borders:'border',textures:'texture',soften:'soft',softer:'soft',softness:'soft'};
 function terms(text) {
   const words = text.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g,'')
+    .replace(/\bv(?=\d+\.\d+)/g,'')
+    .replace(/\bcontrol\b/g,'ctrl')
+    .replace(/\b(?:ctrl|shift|alt)(?:[\s+]+(?:ctrl|shift|alt))*[\s+]+[a-z0-9]\b/g,
+      chord => chord.replace(/[\s+]+/g,'+'))
     .match(/\d+\.\d+(?:\.\d+)?|[a-z0-9]+(?:\+[a-z0-9]+)*|[\[\]]/g) || [];
   return words.map(w => Object.hasOwn(aliases,w) ? aliases[w] : w);
+}
+function searchTerms(text) {
+  const tokens = terms(text);
+  const meaningful = tokens.filter((w,i) => !(w==='a' && i < tokens.length-1 && tokens[i-1]!=='capture')
+    && !['how','to','the','do','i','an','with','is','for','my','on','in','can','why','does','it'].includes(w));
+  return [...new Set(meaningful.length ? meaningful : tokens)];
 }
 const entries = [...document.querySelectorAll('article')].map((node,i) => {
   const title = node.querySelector('h1').textContent, kind = node.dataset.kind;
@@ -753,9 +804,12 @@ const entries = [...document.querySelectorAll('article')].map((node,i) => {
     n.tagName === 'TR' ? [[...n.cells].map(c => c.textContent).join(' — ')]
                        : n.textContent.split(/\n\n+/).map(line => line.replace(/\n/g,' ')));
   const tags = node.dataset.keywords;
-  return {node,title,kind,lines,tags,link:navLinks[i],heading:terms(title+' '+navLinks[i].textContent),
+  const snippets = lines.filter(line => line.trim()).map(line => ({line,tokens:terms(line)}));
+  const body = new Set(snippets.flatMap(s => s.tokens));
+  return {node,title,kind,snippets,link:navLinks[i],heading:terms(title+' '+navLinks[i].textContent),
     concise:terms(navLinks[i].textContent),
-    keywords:terms(kind+' '+tags),body:new Set(terms(lines.join(' ')))};
+    keywords:terms(kind+' '+tags),phrases:tags.split(',').map(tag => searchTerms(tag).join(' ')),
+    body,vocabulary:[...body]};
 });
 const pageTitle = document.title;
 const groups = {All:'All',Tutorial:'Tutorials',Guide:'Guides',Troubleshooting:'Troubleshooting',Release:'Releases'};
@@ -780,18 +834,19 @@ function rank(entry, words) {
     else if (entry.heading.some(prefix)) score += 9;
     else if (entry.keywords.some(prefix)) score += 6;
     else if (entry.body.has(w)) score += 4;
-    else if ([...entry.body].some(prefix)) score += 1;
+    else if (entry.vocabulary.some(prefix)) score += 1;
     else return -1;
   }
   const titleMatch = words.length && words.every(w => entry.concise.includes(w));
-  const version = entry.kind === 'Release' && words.includes(entry.title.split(' ')[1]);
-  return score + (entry.kind === 'Release' ? 0 : 8) + (titleMatch ? 12 : 0) + (version ? 25 : 0);
+  const phraseMatch = words.length > 1 && entry.phrases.includes(words.join(' '));
+  const version = entry.kind === 'Release' && words.some(w => /^\d+\.\d+/.test(w) &&
+    (entry.title === 'Sprotile '+w || entry.title.startsWith('Sprotile '+w+'.')));
+  return score + (entry.kind === 'Release' ? 0 : 8) + (titleMatch ? 12 : 0)
+    + (phraseMatch ? 14 : 0) + (version ? 25 : 0);
 }
 function excerpt(entry, words) {
   let best = '', highest = -1;
-  for (const line of entry.lines) {
-    if (!line.trim()) continue;
-    const tokens = terms(line);
+  for (const {line,tokens} of entry.snippets) {
     const score = words.filter(w => tokens.some(t => t === w || (w.length > 1 && t.startsWith(w)))).length;
     if (score > highest) {highest = score; best = line}
   }
@@ -807,10 +862,7 @@ function highlight(node, text, words) {
   }
 }
 function search() {
-  const raw = query.value.trim(), tokens = terms(raw);
-  const meaningful = tokens.filter((w,i) => !(w==='a' && i < tokens.length-1 && tokens[i-1]!=='capture')
-    && !['how','to','the','do','i','an','with','is','for','my','on','in','can','why','does','it'].includes(w));
-  const words = [...new Set(meaningful.length ? meaningful : tokens)];
+  const raw = query.value.trim(), words = searchTerms(raw);
   let rows = entries.map(entry => ({entry,score:rank(entry,words)}))
     .filter(r => r.score >= 0 && (!raw || words.length)).sort((a,b) => b.score - a.score);
   for (const {key,button} of buttons) {
